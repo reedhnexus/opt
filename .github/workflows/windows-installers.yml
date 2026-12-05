@@ -1,0 +1,42 @@
+name: Windows installers
+
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+      - name: Install NSIS and WiX
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tool install --global wix --version 4.0.6
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          wix extension add -g WixToolset.UI.wixext/4.0.6
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build and package
+        shell: pwsh
+        run: ./scripts/build-windows.ps1 -QtRoot "$env:QT_ROOT_DIR"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PurvanshOptimizer-Windows-x64
+          path: |
+            dist/*.exe
+            dist/*.msi
+          if-no-files-found: error

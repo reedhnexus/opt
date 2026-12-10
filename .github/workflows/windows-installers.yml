@@ -1,0 +1,70 @@
+name: Windows installers
+
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show repository layout
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse -Depth 3 -Exclude .git |
+            Where-Object { $_.FullName -notmatch '\\\.git\\' } |
+            ForEach-Object { $_.FullName.Substring($PWD.Path.Length) }
+
+      - name: Locate project
+        id: locate
+        shell: pwsh
+        run: |
+          $script = Get-ChildItem -Recurse -Filter build-windows.ps1 |
+            Where-Object { $_.Directory.Name -eq 'scripts' -and (Test-Path (Join-Path $_.Directory.Parent.FullName 'CMakeLists.txt')) } |
+            Select-Object -First 1
+          if (-not $script) {
+            Write-Error "Could not find scripts/build-windows.ps1 next to a CMakeLists.txt. Upload the project files (CMakeLists.txt, src, ui, scripts) to the repository."
+            exit 1
+          }
+          $root = $script.Directory.Parent.FullName
+          Write-Host "Project root: $root"
+          "script=$($script.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "root=$root" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+
+      - name: Install NSIS and WiX
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tool install --global wix --version 4.0.6
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          wix extension add -g WixToolset.UI.wixext/4.0.6
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Build and package
+        shell: pwsh
+        run: '& "${{ steps.locate.outputs.script }}" -QtRoot "$env:QT_ROOT_DIR"'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PurvanshOptimizer-Windows-x64
+          path: |
+            ${{ steps.locate.outputs.root }}/dist/*.exe
+            ${{ steps.locate.outputs.root }}/dist/*.msi
+          if-no-files-found: error

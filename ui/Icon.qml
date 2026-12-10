@@ -34,6 +34,13 @@ Canvas {
             ctx.roundedRect(13.5, 13.5, 7, 7, 2, 2)
             ctx.stroke()
             break
+        case "game":
+            ctx.moveTo(6, 7); ctx.lineTo(18, 7); ctx.quadraticCurveTo(21, 7, 22, 15)
+            ctx.quadraticCurveTo(22.5, 20, 18, 17.5); ctx.lineTo(15, 15.5); ctx.lineTo(9, 15.5)
+            ctx.lineTo(6, 17.5); ctx.quadraticCurveTo(1.5, 20, 2, 15); ctx.quadraticCurveTo(3, 7, 6, 7)
+            ctx.closePath(); ctx.moveTo(5.5, 11.5); ctx.lineTo(10.5, 11.5)
+            ctx.moveTo(8, 9); ctx.lineTo(8, 14); ctx.moveTo(15.5, 13); ctx.lineTo(15.6, 13)
+            ctx.moveTo(18.4, 10.4); ctx.lineTo(18.5, 10.4); ctx.stroke(); break
         case "settings":
             ctx.arc(12, 12, 7, 0, Math.PI * 2)
             ctx.stroke()

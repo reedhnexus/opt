@@ -6,6 +6,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QUrl>
+#include "hardware-monitor.h"
 
 class QProcess;
 
@@ -38,10 +39,12 @@ class Optimizer final : public QObject
     Q_PROPERTY(QString machineId READ machineId CONSTANT)
     Q_PROPERTY(bool windowsBusy READ windowsBusy NOTIFY windowsChanged)
     Q_PROPERTY(QVariantMap tuning READ tuning NOTIFY windowsChanged)
-    Q_PROPERTY(QVariantList removableApps READ removableApps NOTIFY windowsChanged)
+    Q_PROPERTY(QVariantList installedApps READ installedApps NOTIFY windowsChanged)
     Q_PROPERTY(QString windowsMessage READ windowsMessage NOTIFY windowsChanged)
     Q_PROPERTY(QString graphicsTarget READ graphicsTarget NOTIFY windowsChanged)
     Q_PROPERTY(QString debloatReport READ debloatReport NOTIFY windowsChanged)
+    Q_PROPERTY(QVariantMap hardware READ hardware NOTIFY metricsChanged)
+    Q_PROPERTY(QVariantList gameWindows READ gameWindows NOTIFY gameWindowsChanged)
 
 public:
     explicit Optimizer(QObject *parent = nullptr);
@@ -81,7 +84,7 @@ public:
     Q_INVOKABLE void copyMachineId();
     bool windowsBusy() const { return m_windowsProcess != nullptr; }
     QVariantMap tuning() const { return m_tuning; }
-    QVariantList removableApps() const { return m_removableApps; }
+    QVariantList installedApps() const { return m_installedApps; }
     QString windowsMessage() const { return m_windowsMessage; }
     QString graphicsTarget() const { return m_graphicsTarget; }
     QString debloatReport() const { return m_debloatReport; }
@@ -89,9 +92,15 @@ public:
     Q_INVOKABLE void refreshTuning();
     Q_INVOKABLE void setTuning(const QString &id, bool enabled);
     Q_INVOKABLE void setGraphicsTarget(const QUrl &url);
-    Q_INVOKABLE void refreshRemovableApps();
+    Q_INVOKABLE void refreshInstalledApps();
     Q_INVOKABLE void removeApps(const QStringList &packages);
-    Q_INVOKABLE void restartAsAdmin();
+    Q_INVOKABLE void applyBalanced();
+    Q_INVOKABLE void openInstalledApps();
+    Q_INVOKABLE void refreshGameWindows();
+    Q_INVOKABLE void startGameMonitor(quint32 pid);
+    Q_INVOKABLE void stopGameMonitor();
+    QVariantMap hardware() const { return m_monitor.reading(); }
+    QVariantList gameWindows() const { return m_gameWindows; }
 
 signals:
     void profileChanged();
@@ -100,13 +109,16 @@ signals:
     void statusChanged();
     void licenseChanged();
     void windowsChanged();
+    void gameWindowsChanged();
 
 private:
     void runWindowsTask(const QString &operation, const QVariantMap &arguments = {});
     void finishWindowsTask(QProcess *process, bool succeeded);
     QProcess *m_windowsProcess = nullptr;
+    HardwareMonitor m_monitor;
+    QVariantList m_gameWindows;
     QVariantMap m_tuning;
-    QVariantList m_removableApps;
+    QVariantList m_installedApps;
     QString m_windowsMessage;
     QString m_graphicsTarget;
     QString m_debloatReport;

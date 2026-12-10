@@ -1,4 +1,4 @@
-# The caller prepends $request as JSON decoded from Base64. Use values as data only.
+# The app supplies $request as a JSON object. Use its fields as data.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -8,6 +8,9 @@ $storage = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Paramet
 $graphics = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 $diagnostics = "$policy\DataCollection"
 $privacy = "$policy\AppPrivacy"
+$gameMode = 'HKCU:\Software\Microsoft\GameBar'
+$capture = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'
+$personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $bcd = Join-Path ([Environment]::SystemDirectory) 'bcdedit.exe'
 $elevated = ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -48,6 +51,10 @@ function Get-State {
     $storagePolicy = Read-Value "$policy\StorageSense" "AllowStorageSenseGlobal"
     @{
         elevated = $elevated
+        gameMode = ((Read-Value $gameMode 'AutoGameModeEnabled') -ne 0)
+        capture = ((Read-Value $capture 'HistoricalCaptureEnabled') -eq 0)
+        transparency = ((Read-Value $personalize 'EnableTransparency') -eq 0)
+        suggestions = ((Read-Value "$policy\CloudContent" 'DisableSoftLanding') -eq 1)
         telemetry = ((Read-Value $diagnostics 'AllowTelemetry') -in @(0, 1))
         background = ((Read-Value $privacy 'LetAppsRunInBackground') -eq 2)
         storage = if ($null -eq $storagePolicy) { (Read-Value $storage '01') -eq 1 } else { $storagePolicy -eq 1 }
@@ -57,41 +64,10 @@ function Get-State {
     }
 }
 
-function Get-RemovableApps {
-    # Limit debloat to optional inbox apps. All packages are rechecked before removal.
-    $optional = [ordered]@{
-        'Clipchamp.Clipchamp' = 'Clipchamp'
-        'Microsoft.BingNews' = 'Microsoft News'
-        'Microsoft.BingWeather' = 'Microsoft Weather'
-        'Microsoft.GamingApp' = 'Xbox'
-        'Microsoft.GetHelp' = 'Get Help'
-        'Microsoft.Getstarted' = 'Get Started'
-        'Microsoft.MicrosoftOfficeHub' = 'Microsoft 365'
-        'Microsoft.MicrosoftSolitaireCollection' = 'Solitaire Collection'
-        'Microsoft.MicrosoftStickyNotes' = 'Sticky Notes'
-        'Microsoft.OutlookForWindows' = 'Outlook for Windows'
-        'Microsoft.People' = 'Microsoft People'
-        'Microsoft.Todos' = 'Microsoft To Do'
-        'Microsoft.WindowsFeedbackHub' = 'Feedback Hub'
-        'Microsoft.WindowsMaps' = 'Windows Maps'
-        'Microsoft.XboxGamingOverlay' = 'Xbox Game Bar'
-        'Microsoft.YourPhone' = 'Phone Link'
-        'Microsoft.ZuneMusic' = 'Media Player'
-        'Microsoft.ZuneVideo' = 'Movies & TV'
-        'MSTeams' = 'Microsoft Teams'
-    }
-    Get-AppxPackage -PackageTypeFilter Main | Where-Object {
-        -not $_.NonRemovable -and -not $_.IsFramework -and -not $_.IsResourcePackage -and
-            $optional.Contains([string]$_.Name)
-    } | ForEach-Object {
-        @{ id = $_.PackageFullName; name = $optional[[string]$_.Name] }
-    }
-}
-
 $result = @{}
 try {
     if ($request.operation -eq 'set') {
-        if ($request.id -in @('telemetry', 'background', 'hypervisor') -and -not $elevated) {
+        if ($request.id -in @('telemetry', 'background', 'hypervisor', 'suggestions') -and -not $elevated) {
             throw 'Administrator access is required for this setting.'
         }
         switch ($request.id) {
@@ -105,6 +81,10 @@ try {
                 }
                 break
             }
+            'gameMode' { Write-Value $gameMode 'AutoGameModeEnabled' ([int][bool]$request.enabled); break }
+            'capture' { Write-Value $capture 'HistoricalCaptureEnabled' ([int](-not $request.enabled)); break }
+            'transparency' { Write-Value $personalize 'EnableTransparency' ([int](-not $request.enabled)); break }
+            'suggestions' { Set-Policy "$policy\CloudContent" 'DisableSoftLanding' 1; break }
             'background' { Set-Policy $privacy 'LetAppsRunInBackground' 2; break }
             'storage' {
                 if ($null -ne (Read-Value "$policy\StorageSense" 'AllowStorageSenseGlobal')) {
@@ -136,33 +116,46 @@ try {
             }
             default { throw 'Unknown Windows setting.' }
         }
+        if ($request.id -eq "gameMode" -and $request.enabled) { $result.message = "Windows Game Mode enabled." }
         if (-not $result.message) { $result.message = 'Windows setting updated.' }
     }
 
-    if ($request.operation -in @('apps', 'remove')) {
-        $apps = @(Get-RemovableApps)
-        if ($request.operation -eq 'remove') {
-            $removed = [Collections.Generic.List[string]]::new()
-            $failures = [Collections.Generic.List[string]]::new()
-            foreach ($id in @($request.packages)) {
-                $app = $apps | Where-Object { $_.id -eq $id } | Select-Object -First 1
-                if (-not $app) {
-                    $failures.Add('A selected package is no longer eligible for removal.')
-                    continue
-                }
-                try {
-                    Remove-AppxPackage -Package $app.id | Out-Null
-                    $removed.Add($app.name)
-                } catch {
-                    $failures.Add(('{0}: {1}' -f $app.name, $_.Exception.Message))
-                }
-            }
-            $result.report = "Removed $($removed.Count) of $(@($request.packages).Count) selected apps."
-            if ($removed.Count) { $result.report += "`n" + ($removed -join ', ') }
-            if ($failures.Count) { $result.report += "`n`n" + ($failures -join "`n") }
-            $apps = @(Get-RemovableApps)
+    if ($request.operation -eq 'remove') {
+        $apps = @()
+        $selected = @($request.packages)
+        if ($selected -like 'desktop:*') {
+            $apps += @(Get-DesktopApps)
         }
-        $result.apps = @($apps | Sort-Object { $_.name })
+        if ($selected -notlike 'desktop:*') {
+            $apps += @(Get-StoreApps $false)
+        }
+        $restartNeeded = $false
+        $removed = [Collections.Generic.List[string]]::new()
+        $failures = [Collections.Generic.List[string]]::new()
+        foreach ($id in @($request.packages)) {
+            $app = $apps | Where-Object { $_.id -eq $id -and $_.removable } | Select-Object -First 1
+            if (-not $app) {
+                $failures.Add('A selected package is no longer eligible for removal.')
+                continue
+            }
+            try {
+                if ($app.productCode) {
+                    if (Remove-DesktopProduct $app.productCode) { $restartNeeded = $true }
+                } else {
+                    Remove-AppxPackage -Package $app.id | Out-Null
+                }
+                $removed.Add($app.name)
+            } catch {
+                $failures.Add(('{0}: {1}' -f $app.name, $_.Exception.Message))
+            }
+        }
+        $result.report = "Removed $($removed.Count) of $(@($request.packages).Count) selected apps."
+        if ($removed.Count) { $result.report += "`n" + ($removed -join ', ') }
+        if ($restartNeeded) { $result.report += "`nRestart Windows to finish an MSI removal." }
+        if ($failures.Count) { $result.report += "`n`n" + ($failures -join "`n") }
+    }
+    if ($request.operation -in @('apps', 'remove')) {
+        $result.apps = @(Get-InstalledInventory)
     }
 } catch {
     $result.error = $_.Exception.Message

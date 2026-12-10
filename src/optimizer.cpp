@@ -243,6 +243,10 @@ void Optimizer::signOut()
     m_user.clear();
     m_authMessage.clear();
     m_timer.stop();
+    m_monitor.reset();
+    m_gameWindows.clear();
+    emit gameWindowsChanged();
+    emit metricsChanged();
     m_previousIdle = 0;
     m_previousTotal = 0;
     m_cpu = -1;
@@ -328,6 +332,8 @@ void Optimizer::updateMetrics()
         m_disk = qRound(100.0 * used / storage.bytesTotal());
         m_diskLabel = capacityLabel(used, storage.bytesTotal());
     }
+    if (!m_user.isEmpty())
+        m_monitor.sample();
     emit metricsChanged();
 }
 
@@ -592,4 +598,26 @@ void Optimizer::optimizeNow()
 #else
     setStatus(QStringLiteral("Optimization requires Windows."));
 #endif
+}
+
+void Optimizer::refreshGameWindows()
+{
+    if (!m_user.isEmpty()) {
+        m_gameWindows = m_monitor.games();
+        emit gameWindowsChanged();
+    }
+}
+
+void Optimizer::startGameMonitor(quint32 pid)
+{
+    if (!m_user.isEmpty() && windows()) {
+        m_monitor.track(pid);
+        emit metricsChanged();
+    }
+}
+
+void Optimizer::stopGameMonitor()
+{
+    m_monitor.stop();
+    emit metricsChanged();
 }

@@ -1,6 +1,12 @@
-# Purvansh Optimizer 1.2.0
+# Purvansh Optimizer 1.3.0
 
-Windows desktop optimizer built with C++ and Qt Quick. The overview monitors CPU, memory and system drive usage. Settings applies and remembers the light or dark appearance immediately. Local profiles and existing licences use the same formats as 1.1.0.
+Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. Settings remembers your theme and controls motion for theme, tab and parallax transitions. Local profiles and existing licences keep their original formats.
+
+## Game Mode and hardware monitor
+
+**Balanced** selects the standard Windows Balanced power plan where available and enables Windows Game Mode. The Power plans page can restore the previous plan. The Game Mode toggle is also available separately. **Maximum performance** previews the custom Purvansh playbook. Its apply control is disabled until a playbook is implemented.
+
+To monitor a game, launch it, open **Hardware**, choose its window, and select **Start tracking**. The app samples the chosen process until it exits or you stop tracking. The latest session remains visible until you sign out or start another. CPU usage is normalized to the machine’s logical processors, RAM is the process working set, and GPU usage shows the busiest engine exposed by Windows. GPU readings can be unavailable on some drivers, and frame-rate capture is outside this version.
 
 ## Windows controls
 
@@ -12,13 +18,18 @@ Sign in and activate a licence to apply tweaks or remove apps. Power-plan change
 | Reduce background activity | Applies the default Force Deny policy for Windows apps. Turning the toggle off clears that default. Per-app policies can take precedence. |
 | Optimize storage | Turns Storage Sense on or off for the current Windows user. Windows follows the existing cleanup schedule and rules. |
 | Prefer the power-saving GPU | Sets the Windows power-saving graphics preference for the selected desktop executable. Windows typically chooses the integrated GPU on hybrid systems. Restart the selected app to apply its preference. Turning the toggle off clears the GPU preference for that executable. |
+| Disable background game capture | Turns off the Windows setting for recording recent gameplay in the background. |
+| Reduce Windows transparency | Turns off the Windows transparency preference. |
+| Disable Windows tips | Applies the Windows tips policy on supported editions. |
 | Disable Windows hypervisor at boot | Sets the current Windows boot entry to Off after confirmation. Turning it off sets launch back to Auto. Either change takes effect at the next Windows restart. |
 
-The two machine policies and hypervisor setting require an administrator session. The **Restart as administrator** button relaunches the app with a Windows UAC prompt. Sign back in after relaunching. If you enter credentials for a different Windows user, per-user settings and app removals apply to that account.
+Each Windows launch requests administrator privileges through the app manifest. Windows shows UAC when elevation is required. If you enter credentials for a different Windows user, per-user tweaks and package removals apply to that account.
 
 Hypervisor changes can affect Hyper-V, WSL 2, Windows Sandbox and virtualization-based protections such as Memory Integrity. Windows can block boot configuration changes. The app reports that error and leaves recovery and security settings under Windows control.
 
-**Debloat** lists installed, removable packages from a curated set of optional inbox apps, such as Clipchamp, Xbox Game Bar, Microsoft News and Phone Link. Select the apps to remove, review the exact list and confirm. Removal applies to the current Windows account. Debloat can remove local app data, and its result identifies any failures.
+**Debloat** lists Store packages for the current account and desktop apps registered with Windows across both registry views. Portable or otherwise unregistered programs may be absent. It shows known app-specific effects where available and general removal consequences for other entries. Desktop sizes come from installer metadata. Store sizes are estimates from readable package files within a scan budget. Both can show “Unknown size.”
+
+Eligible Store apps and machine-wide MSI products can be removed after reviewing the selection. Store removal applies to the current Windows account. MSI removal can affect all users and may show its own confirmation dialog. Other desktop apps can be opened through **Windows uninstall** to use their publisher’s uninstaller. Protected packages and shared dependencies are ineligible. Sizes describe installed content and can differ from actual space reclaimed.
 
 ## Issue licences from Command Prompt
 
@@ -47,7 +58,7 @@ Create the private directory first and restrict access to it. `init` requires a 
 
 ## Build Windows x64 installers
 
-With GitHub, commit the extracted project contents including `.github`. Run **Actions → Windows installers** and download the build artifact.
+Commit the extracted project contents to the GitHub repository root on its default branch. Check that `.github/workflows/windows-installers.yml` is present beside `CMakeLists.txt`, `src` and `ui`. Run **Actions → Windows installers** and download the build artifact.
 
 For a local build, install Visual Studio 2022 with Desktop development with C++, CMake 3.30+, Qt 6.8+ for MSVC 2022 x64, NSIS 3 and the .NET 6 SDK for WiX 4. Install the packaging tools and run the build script from PowerShell.
 
@@ -57,4 +68,10 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `PurvanshOptimizer-1.2.0-win-x64.exe` and `PurvanshOptimizer-1.2.0-win-x64.msi` to `dist`. Test installation, activation, toggles and app removal on Windows before distributing. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `PurvanshOptimizer-1.3.0-win-x64.exe` and `PurvanshOptimizer-1.3.0-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU sampling and app removal on Windows before distributing. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+
+To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
+
+```powershell
+qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o ui/shaders/liquid-lens.frag.qsb ui/shaders/liquid-lens.frag
+```

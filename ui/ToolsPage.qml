@@ -42,13 +42,6 @@ ColumnLayout {
             textFormat: Text.PlainText
         }
         GlassButton {
-            visible: page.backend.windows && page.backend.licensed && !page.elevated
-            enabled: !page.backend.windowsBusy
-            implicitHeight: 36
-            text: "Restart as administrator"
-            onClicked: page.backend.restartAsAdmin()
-        }
-        GlassButton {
             visible: page.backend.windows
             enabled: !page.backend.windowsBusy
             implicitHeight: 36
@@ -68,7 +61,13 @@ ColumnLayout {
             { key: "gpu", title: "Prefer the power-saving GPU", icon: "cpu", admin: false,
               detail: "Choose a desktop app to prefer the GPU Windows identifies as power-saving, usually the integrated GPU." },
             { key: "hypervisor", title: "Disable Windows hypervisor at boot", icon: "power", admin: true,
-              detail: "Changes Windows boot configuration. Restart required." }
+              detail: "Changes Windows boot configuration. Restart required." },
+            { key: "capture", title: "Disable background game capture", icon: "game", admin: false,
+              detail: "Turn off Windows’ background clip recording. Manual capture remains available." },
+            { key: "transparency", title: "Reduce Windows transparency", icon: "overview", admin: false,
+              detail: "Turn off transparency effects in supported Windows surfaces. Purvansh’s theme stays independent." },
+            { key: "suggestions", title: "Disable Windows tips", icon: "settings", admin: true,
+              detail: "Set the Windows tips policy on supported editions." }
         ]
 
         GlassPanel {

@@ -8,25 +8,27 @@ ApplicationWindow {
     required property var backend
     property int page: 0
     property var cpuHist: []
-    property var memHist: []
-    property var diskHist: []
+    property int tabDirection: 1
     readonly property bool signedIn: backend.user.length > 0
     readonly property var sections: [
-        { label: "Overview", icon: "overview", caption: "Live system usage and performance controls" },
+        { label: "Dashboard", icon: "overview", caption: "System usage, game sessions and performance profiles" },
         { label: "Power plans", icon: "power", caption: "Switch Windows power plans and restore your previous plan" },
         { label: "Tweaks", icon: "tools", caption: "Apply Windows settings from Purvansh Optimizer" },
         { label: "Licence", icon: "key", caption: "Activate or manage your licence" },
-        { label: "Debloat", icon: "disk", caption: "Remove optional Windows apps from your account" },
-        { label: "Settings", icon: "settings", caption: "Personalize Purvansh Optimizer" }
+        { label: "Debloat", icon: "disk", caption: "Review installed apps, storage and removal effects" },
+        { label: "Settings", icon: "settings", caption: "Personalize Purvansh Optimizer" },
+        { label: "Game Mode", icon: "game", caption: "Choose how Windows handles your gaming sessions" },
+        { label: "Hardware", icon: "pulse", caption: "Track process and system usage while you play" }
     ]
 
-    width: 1150
-    height: 760
+    width: 1260
+    height: 805
     minimumWidth: 980
-    minimumHeight: 620
+    minimumHeight: 660
     visible: true
     color: Theme.bg0
     title: "Purvansh Optimizer"
+    background: GlassBackdrop {}
     palette.window: Theme.bg0
     palette.windowText: Theme.ink
     palette.base: Theme.panelTop
@@ -49,6 +51,10 @@ ApplicationWindow {
     Binding { target: Theme; property: "dark"; value: appearance.dark }
 
     function goTo(target) {
+        if (page === target)
+            return
+        const order = [0, 6, 7, 1, 2, 4, 3, 5]
+        tabDirection = order.indexOf(target) >= order.indexOf(page) ? 1 : -1
         page = target
         if (target === 1)
             backend.refreshPower()
@@ -65,8 +71,6 @@ ApplicationWindow {
         if (!signedIn) {
             page = 0
             cpuHist = []
-            memHist = []
-            diskHist = []
         }
     }
 
@@ -74,8 +78,6 @@ ApplicationWindow {
         target: window.backend
         function onMetricsChanged() {
             window.cpuHist = window.pushSample(window.cpuHist, window.backend.cpu)
-            window.memHist = window.pushSample(window.memHist, window.backend.memory)
-            window.diskHist = window.pushSample(window.diskHist, window.backend.disk)
         }
         function onStatusChanged() { toast.show(window.backend.status) }
     }
@@ -109,7 +111,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.preferredWidth: 207
                 Layout.fillHeight: true
-                color: Theme.bg1
+                color: Theme.alpha(Theme.bg1, 0.72)
 
                 Rectangle { anchors.right: parent.right; height: parent.height; width: 1; color: Theme.stroke }
 
@@ -121,7 +123,7 @@ ApplicationWindow {
                     Brand { Layout.topMargin: 7; Layout.leftMargin: 7; Layout.bottomMargin: 25 }
 
                     Repeater {
-                        model: [0, 1, 2, 4, 3, 5]
+                        model: [0, 6, 7, 1, 2, 4, 3, 5]
                         NavButton {
                             required property int modelData
                             Layout.fillWidth: true
@@ -230,10 +232,29 @@ ApplicationWindow {
                     clip: true
 
                     Loader {
+                        id: pageLoader
                         width: scroller.availableWidth
+                        property real slide: 0
+                        transform: Translate { x: pageLoader.slide }
                         sourceComponent: [overviewPage, powerPage, tuningPage, licensePage,
-                                          debloatPage, settingsPage][window.page]
-                        onLoaded: scroller.contentItem.contentY = 0
+                                          debloatPage, settingsPage, gamePage, hardwarePage][window.page]
+                        onLoaded: {
+                            scroller.contentItem.contentY = 0
+                            reveal.stop()
+                            if (Theme.motion) {
+                                opacity = 0
+                                slide = window.tabDirection * 22
+                                reveal.start()
+                            } else {
+                                opacity = 1
+                                slide = 0
+                            }
+                        }
+                        ParallelAnimation {
+                            id: reveal
+                            NumberAnimation { target: pageLoader; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: pageLoader; property: "slide"; to: 0; duration: 280; easing.type: Easing.OutCubic }
+                        }
                     }
                 }
             }
@@ -245,8 +266,6 @@ ApplicationWindow {
         OverviewPage {
             backend: window.backend
             cpuHistory: window.cpuHist
-            memHistory: window.memHist
-            diskHistory: window.diskHist
             onNavigate: target => window.goTo(target)
         }
     }
@@ -274,5 +293,13 @@ ApplicationWindow {
             onThemeRequested: enabled => appearance.dark = enabled
             onMotionRequested: enabled => appearance.motion = enabled
         }
+    }
+    Component {
+        id: gamePage
+        GamePage { backend: window.backend; onNavigate: target => window.goTo(target) }
+    }
+    Component {
+        id: hardwarePage
+        HardwarePage { backend: window.backend }
     }
 }

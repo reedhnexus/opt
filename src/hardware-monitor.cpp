@@ -237,7 +237,7 @@ void HardwareMonitor::track(quint32 pid)
         state.values.insert("fpsStatus", QStringLiteral("FPS capture component unavailable."));
         return;
     }
-    state.fpsSession = QStringLiteral("Purvansh-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    state.fpsSession = QStringLiteral("Adrenaline-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
     hideConsole(state.fpsCapture);
     state.fpsCapture.start(executable, {
         "--process_id", QString::number(pid), "--session_name", state.fpsSession,

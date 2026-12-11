@@ -9,6 +9,7 @@ param(
     [string] $Tier = 'Pro',
     [ValidateRange(0, 36500)]
     [int] $Days,
+    [string] $Validity,
     [switch] $Lifetime
 )
 
@@ -85,25 +86,53 @@ try {
 
     if ($interactive) {
         $Name = Read-Host 'Customer name'
-        $term = Read-Host 'Validity in days (or L for lifetime)'
-        if ($term.Trim() -ieq 'L') { $Lifetime = $true }
-        elseif (-not [int]::TryParse($term, [ref] $Days)) { throw 'Enter a whole number of days or L.' }
+        $Validity = Read-Host 'Validity (e.g. 1m, 7d, 1mon, 1y, or L for lifetime)'
     }
     if ($Name) { $Name = $Name.Trim() }
     $Tier = $Tier.Trim()
     if (-not $Name -or $Name.Length -gt 64 -or -not $Tier -or $Tier.Length -gt 24) {
         throw 'Enter a customer name (1-64 characters) and a tier (1-24 characters).'
     }
+    if ($PSBoundParameters.ContainsKey('Validity') -and ($PSBoundParameters.ContainsKey('Days') -or $Lifetime)) {
+        throw 'Choose only one of -Validity, -Days or -Lifetime.'
+    }
     if ($Lifetime -and $Days -ne 0) { throw 'Choose either -Days or -Lifetime.' }
-    if (-not $Lifetime -and ($Days -lt 1 -or $Days -gt 36500)) {
-        throw 'Enter 1 to 36500 days, or choose -Lifetime.'
+
+    $now = [DateTimeOffset]::UtcNow
+    $expiry = 0
+    if ($interactive -or $PSBoundParameters.ContainsKey('Validity')) {
+        $term = ([string]$Validity).Trim().ToLowerInvariant()
+        if ($term -ne 'l') {
+            $parts = [regex]::Match($term, '^([0-9]+)\s*(mon|m|d|y)?$')
+            $count = 0
+            if (-not $parts.Success -or -not [int]::TryParse($parts.Groups[1].Value, [ref]$count) -or $count -le 0) {
+                throw 'Enter a positive whole number with m, d, mon, or y, a plain number of days, or L for lifetime.'
+            }
+            $unit = $parts.Groups[2].Value
+            $limit = switch ($unit) {
+                'm'   { 52560000 }
+                'mon' { 1200 }
+                'y'   { 100 }
+                default { 36500 }
+            }
+            if ($count -gt $limit) { throw 'Validity is too long. Use L for a lifetime licence.' }
+            $end = switch ($unit) {
+                'm'   { $now.AddMinutes($count) }
+                'mon' { $now.AddMonths($count) }
+                'y'   { $now.AddYears($count) }
+                default { $now.AddDays($count) }
+            }
+            $expiry = $end.ToUnixTimeSeconds()
+        }
+    } elseif (-not $Lifetime) {
+        if ($Days -lt 1) { throw 'Enter -Validity, -Days (1 to 36500), or -Lifetime.' }
+        $expiry = $now.AddDays($Days).ToUnixTimeSeconds()
     }
     $Machine = ([string]$Machine -replace '[ -]', '').ToUpperInvariant()
     if ($Machine -and $Machine -notmatch '^[0-9A-F]{20}$') {
         throw 'Copy the 20-character Machine ID from the Licence page.'
     }
 
-    $expiry = if ($Lifetime) { 0 } else { [DateTimeOffset]::UtcNow.AddDays($Days).ToUnixTimeSeconds() }
     $claims = [ordered]@{ v = 1; id = [guid]::NewGuid().ToString('N'); name = $Name; tier = $Tier; exp = $expiry }
     if ($Machine) { $claims['machine'] = $Machine }
     $payload = ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes(($claims | ConvertTo-Json -Compress)))
@@ -111,7 +140,38 @@ try {
     $signature = $signer.SignData([Text.Encoding]::ASCII.GetBytes($message),
         [Security.Cryptography.HashAlgorithmName]::SHA256,
         [Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)
-    "$message.$(ConvertTo-Base64Url $signature)"
+    $licence = "$message.$(ConvertTo-Base64Url $signature)"
+    if ($interactive) {
+        $expiryLabel = if ($expiry -eq 0) { 'Lifetime' } else {
+            [DateTimeOffset]::FromUnixTimeSeconds($expiry).ToString(
+                "yyyy-MM-dd HH:mm:ss 'UTC'", [Globalization.CultureInfo]::InvariantCulture)
+        }
+        $customerMessage = @"
+Hi $Name,
+
+Thanks for choosing Adrenaline! Here is your $Tier licence.
+
+Licence key
+$licence
+
+Expiry
+$expiryLabel
+
+Open Adrenaline, go to Licence, paste your key, and select Activate licence.
+
+Adrenaline
+"@
+        try {
+            Set-Clipboard -Value $customerMessage -ErrorAction Stop
+            Write-Host 'Customer message copied to the clipboard.'
+        } catch {
+            Write-Host 'Clipboard unavailable. Copy the customer message below.'
+        }
+        Write-Host ''
+        Write-Host $customerMessage
+    } else {
+        $licence
+    }
 } finally {
     $signer.Dispose()
 }

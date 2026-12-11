@@ -28,8 +28,10 @@ int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("Purvansh Gaming"));
+    // Retain the existing Qt settings and licence storage paths after the rebrand.
     app.setApplicationName(QStringLiteral("Purvansh Optimizer"));
-    app.setApplicationVersion(QStringLiteral("1.3.1"));
+    app.setApplicationDisplayName(QStringLiteral("Adrenaline"));
+    app.setApplicationVersion(QStringLiteral("1.4.0"));
     QFont font;
     font.setFamilies({QStringLiteral("Segoe UI Variable Display"), QStringLiteral("Segoe UI"),
                       QStringLiteral("Inter"), QStringLiteral("Noto Sans")});
@@ -50,10 +52,10 @@ int main(int argc, char **argv)
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
             QTextStream(&file) << g_log;
 #ifdef Q_OS_WIN
-        const QString text = QStringLiteral("Purvansh Optimizer could not start.\n\n")
+        const QString text = QStringLiteral("Adrenaline could not start.\n\n")
                              + g_log.left(1600) + QStringLiteral("\n\nFull log: ") + logPath;
         MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(text.utf16()),
-                    L"Purvansh Optimizer", MB_OK | MB_ICONERROR);
+                    L"Adrenaline", MB_OK | MB_ICONERROR);
 #endif
         return EXIT_FAILURE;
     }

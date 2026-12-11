@@ -18,10 +18,12 @@ Button {
     font.pixelSize: 14
     font.weight: Font.DemiBold
     opacity: enabled ? 1 : 0.4
-    scale: motion && down ? 0.97 : 1
-    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+    // Animate the visuals while keeping the full hit area in place.
+    property real pressScale: motion && down ? 0.97 : 1
+    Behavior on pressScale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
     contentItem: Item {
+        scale: control.pressScale
         implicitWidth: row.implicitWidth
         implicitHeight: row.implicitHeight
         Row {
@@ -48,6 +50,7 @@ Button {
     }
 
     background: Rectangle {
+        scale: control.pressScale
         radius: 8
         color: control.primary ? (control.hovered ? Theme.actionHover : Theme.action)
              : (control.hovered ? Theme.raised : (control.quiet ? "transparent" : Theme.panelTop))

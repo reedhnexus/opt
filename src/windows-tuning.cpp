@@ -73,8 +73,9 @@ void Optimizer::removeApps(const QStringList &packages)
 
 void Optimizer::openInstalledApps()
 {
-    if (!m_user.isEmpty() && windows())
-        QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:appsfeatures")));
+    if (!m_user.isEmpty() && windows()
+        && !QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:appsfeatures"))))
+        setStatus(QStringLiteral("Windows could not open Installed Apps."));
 }
 
 void Optimizer::applyBalanced()
@@ -97,8 +98,16 @@ void Optimizer::applyBalanced()
 void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &arguments)
 {
 #ifdef Q_OS_WIN
-    if (m_user.isEmpty() || windowsBusy())
+    if (m_user.isEmpty())
         return;
+
+    const bool refresh = operation == QStringLiteral("state") || operation == QStringLiteral("apps");
+    if (windowsBusy()) {
+        if (refresh && m_windowsProcess->property("operation").toString() != operation
+            && !m_windowsRefreshQueue.contains(operation))
+            m_windowsRefreshQueue.append(operation);
+        return;
+    }
 
     QFile script(QStringLiteral(":/src/windows-tuning.ps1"));
     QFile inventory(QStringLiteral(":/src/windows-apps.ps1"));
@@ -131,6 +140,7 @@ void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &argu
     process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *arguments) {
         arguments->flags |= CREATE_NO_WINDOW;
     });
+    process->setProperty("operation", operation);
     m_windowsProcess = process;
     m_windowsMessage.clear();
     if (operation == QStringLiteral("remove") || operation == QStringLiteral("apps"))
@@ -148,6 +158,14 @@ void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &argu
         if (error == QProcess::FailedToStart)
             finishWindowsTask(process, false);
     });
+    if (refresh) {
+        QTimer::singleShot(30000, process, [this, process] {
+            if (m_windowsProcess != process || process->state() == QProcess::NotRunning)
+                return;
+            process->setProperty("timedOut", true);
+            process->kill();
+        });
+    }
     process->start(executable, {QStringLiteral("-NoLogo"), QStringLiteral("-NoProfile"),
                                 QStringLiteral("-NonInteractive"), QStringLiteral("-EncodedCommand"),
                                 QString::fromLatin1(utf16.toBase64())});
@@ -164,7 +182,9 @@ void Optimizer::finishWindowsTask(QProcess *process, bool succeeded)
 
     const auto output = QJsonDocument::fromJson(process->readAllStandardOutput());
     const auto result = output.toVariant().toMap();
-    if (!succeeded || !output.isObject()) {
+    if (process->property("timedOut").toBool()) {
+        m_windowsMessage = QStringLiteral("Windows did not finish the scan in time. Select Refresh to retry.");
+    } else if (!succeeded || !output.isObject()) {
         m_windowsMessage = QStringLiteral("Windows did not return a result.");
         const QString detail = QString::fromUtf8(process->readAllStandardError()).simplified();
         if (!detail.isEmpty() && !detail.contains(QStringLiteral("#< CLIXML")))
@@ -188,4 +208,6 @@ void Optimizer::finishWindowsTask(QProcess *process, bool succeeded)
     m_windowsProcess = nullptr;
     process->deleteLater();
     emit windowsChanged();
+    if (!m_windowsRefreshQueue.isEmpty())
+        runWindowsTask(m_windowsRefreshQueue.takeFirst());
 }

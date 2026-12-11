@@ -65,7 +65,7 @@ ColumnLayout {
             { key: "capture", title: "Disable background game capture", icon: "game", admin: false,
               detail: "Turn off Windows’ background clip recording. Manual capture remains available." },
             { key: "transparency", title: "Reduce Windows transparency", icon: "overview", admin: false,
-              detail: "Turn off transparency effects in supported Windows surfaces. Purvansh’s theme stays independent." },
+              detail: "Turn off transparency effects in supported Windows surfaces. Adrenaline’s theme stays independent." },
             { key: "suggestions", title: "Disable Windows tips", icon: "settings", admin: true,
               detail: "Set the Windows tips policy on supported editions." }
         ]

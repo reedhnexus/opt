@@ -1,18 +1,38 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs as Native
 
 ColumnLayout {
     id: page
     required property var backend
     signal navigate(int target)
+    property bool maximumRequested: false
     spacing: 14
+
+    function reviewMaximum() {
+        if (!backend.windows || !backend.licensed)
+            return
+        if (backend.prepareMaximumPlaybook())
+            playbookReview.open()
+        else
+            playbookPicker.open()
+    }
+
+    function commitSelection() {
+        if (profile.value === 0) {
+            maximumRequested = false
+        } else if (!maximumRequested) {
+            maximumRequested = true
+            reviewMaximum()
+        }
+    }
 
     Component.onCompleted: backend.refreshTuning()
 
     LockBanner {
         visible: page.backend.windows && !page.backend.licensed
-        message: "Activate a licence to apply the Balanced profile."
+        message: "Activate a licence to use the performance profiles."
         onActivate: page.navigate(3)
     }
 
@@ -28,7 +48,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Text { Layout.fillWidth: true; text: "Performance profile"; color: Theme.ink; font.pixelSize: 22; font.weight: Font.Bold }
                 Chip {
-                    text: profile.value === 1 ? "Playbook unavailable" : "Balanced"
+                    text: profile.value === 1 ? "Adrenaline Maximum" : "Balanced"
                     tone: profile.value === 1 ? Theme.amber : Theme.cyan
                 }
             }
@@ -44,6 +64,15 @@ ColumnLayout {
                 Layout.fillWidth: true
                 from: 0; to: 1; stepSize: 1
                 snapMode: Slider.SnapAlways
+                live: false
+                onMoved: {
+                    if (!pressed)
+                        Qt.callLater(page.commitSelection)
+                }
+                onPressedChanged: {
+                    if (!pressed)
+                        Qt.callLater(page.commitSelection)
+                }
                 implicitHeight: 39
                 property real glassPosition: visualPosition
                 Behavior on glassPosition {
@@ -93,7 +122,7 @@ ColumnLayout {
             Text {
                 Layout.fillWidth: true
                 text: profile.value === 0 ? "Use the Windows Balanced power plan and turn on Windows Game Mode. The custom playbook stays inactive."
-                    : "Maximum performance will apply the Purvansh playbook when it becomes available. Previewing this profile makes no Windows changes."
+                    : "Review the ReviOS 26.10 playbook in AME Wizard before starting its Windows changes."
                 color: Theme.muted
                 wrapMode: Text.WordWrap
             }
@@ -102,6 +131,7 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     text: !page.backend.windows ? "Profiles require Windows."
+                        : profile.value === 1 ? ""
                         : (page.backend.windowsBusy ? "Checking Windows settings…" : page.backend.windowsMessage)
                     color: Theme.muted
                     textFormat: Text.PlainText
@@ -109,9 +139,15 @@ ColumnLayout {
                 }
                 GlassButton {
                     primary: true
-                    enabled: profile.value === 0 && page.backend.windows && page.backend.licensed && !page.backend.windowsBusy
-                    text: profile.value === 1 ? "Playbook coming soon" : "Apply Balanced"
-                    onClicked: page.backend.applyBalanced()
+                    enabled: page.backend.windows && page.backend.licensed
+                             && (profile.value === 1 || !page.backend.windowsBusy)
+                    text: profile.value === 1 ? "Review playbook" : "Apply Balanced"
+                    onClicked: {
+                        if (profile.value === 1)
+                            page.reviewMaximum()
+                        else
+                            page.backend.applyBalanced()
+                    }
                 }
             }
         }
@@ -137,6 +173,57 @@ ColumnLayout {
                     const desired = checked
                     checked = Qt.binding(() => page.backend.tuning.gameMode === true)
                     page.backend.setTuning("gameMode", desired)
+                }
+            }
+        }
+    }
+    Native.FileDialog {
+        id: playbookPicker
+        title: "Select your ReviOS 26.10 playbook"
+        nameFilters: ["AME playbooks (*.apbx)"]
+        onAccepted: {
+            if (page.backend.selectMaximumPlaybook(selectedFile))
+                playbookReview.open()
+        }
+    }
+
+    Dialog {
+        id: playbookReview
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(500, parent.width - 48)
+        modal: true
+        title: "Adrenaline Maximum"
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: page.backend.maximumPlaybookName
+                textFormat: Text.PlainText
+                color: Theme.ink
+                font.weight: Font.DemiBold
+                elide: Text.ElideMiddle
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "ReviOS 26.10 by Revision. In AME Wizard, open the playbook, review its options, and confirm before it changes Windows."
+                color: Theme.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                GlassButton {
+                    primary: true
+                    enabled: page.backend.maximumPlaybookName.length > 0
+                    text: "Show playbook folder"
+                    onClicked: page.backend.showMaximumPlaybookFolder()
+                }
+                GlassButton {
+                    text: "Choose file"
+                    onClicked: {
+                        playbookReview.close()
+                        playbookPicker.open()
+                    }
                 }
             }
         }

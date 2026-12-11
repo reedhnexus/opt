@@ -1,10 +1,12 @@
-# Purvansh Optimizer 1.3.1
+# Adrenaline 1.4.0
 
-Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. Local profiles and existing licences keep their original formats.
+Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. The rebrand retains the original local profile and preference storage. If you generated your own issuer key, use your existing `src/license_pubkey.h` when building Adrenaline so it accepts your existing licences.
 
 ## Game Mode and hardware monitor
 
-**Balanced** selects the standard Windows Balanced power plan where available and enables Windows Game Mode. The Power plans page can restore the previous plan. The Game Mode toggle is also available separately. **Maximum performance** previews the custom Purvansh playbook. Its apply control is disabled until a playbook is implemented.
+**Balanced** selects the standard Windows Balanced power plan where available and enables Windows Game Mode. The Power plans page can restore the previous plan. The Game Mode toggle is also available separately. **Maximum performance** opens **Adrenaline Maximum**, the review screen for the official ReviOS 26.10 playbook by Revision. The first selection looks for `Revi-PB-26.10.apbx` in Downloads or asks for the original file. Adrenaline verifies it against Revision’s published SHA-256, then shows where to find it. Choose **Show playbook folder**, open AME Wizard, and drag in the file to review and confirm the Windows changes. The playbook can change Windows security settings and may require a restart. AME Wizard reports its own progress.
+
+Adrenaline keeps the original playbook with its upstream attribution. Use the matching file supplied separately or obtained from the [ReviOS 26.10 release](https://github.com/meetrevision/playbook/releases/tag/26.10). See [Revision’s installation guide](https://www.revi.cc/docs/playbook/install) for the supported workflow.
 
 To monitor a game, launch it, open **Hardware**, choose it, and select **Start tracking**. The picker recognizes supported game executables, including VALORANT, Roblox, Fortnite, Counter-Strike 2 and Minecraft for Windows. The latest session remains visible until you sign out or start another. CPU usage is normalized to logical processors and GPU usage shows the busiest engine exposed by Windows.
 
@@ -43,7 +45,7 @@ winget install --id Microsoft.PowerShell --source winget
 
 **One-time issuer setup.** Place your existing matching signing key at `%LOCALAPPDATA%\PurvanshOptimizer\issuer.pem`, or set the `PVOP_PRIVATE_KEY` environment variable to its path. Keep the key outside the project and customer installer.
 
-Run `tools\keygen.cmd` from the extracted project. It asks for the customer name and validity, then prints a Pro licence. Enter a number of days or `L` for lifetime. The command-line options below are available for device binding or automation.
+Run `tools\keygen.cmd` from the extracted project. It asks for the customer name and validity, then prints a Pro licence. Enter a number of days, a shortcut such as `1m` (minute), `1mon` (calendar month) or `1y` (calendar year), or `L` for lifetime. The tool copies the customer message after issuing the licence. The command-line options below are available for device binding or automation.
 ```cmd
 tools\keygen.cmd -Action issue -KeyPath "C:\Private\license_private.pem" -Name "Customer Name" -Machine AAAAA-BBBBB-CCCCC-DDDDD -Tier Pro -Days 365
 tools\keygen.cmd -Action issue -KeyPath "C:\Private\license_private.pem" -Name "Customer Name" -Lifetime
@@ -71,7 +73,7 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `PurvanshOptimizer-1.3.1-win-x64.exe` and `PurvanshOptimizer-1.3.1-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `Adrenaline-1.4.0-win-x64.exe` and `Adrenaline-1.4.0-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
 
 To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
 

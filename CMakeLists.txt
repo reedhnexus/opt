@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(PurvanshOptimizer VERSION 1.3.1 LANGUAGES CXX)
+project(PurvanshOptimizer VERSION 1.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,8 +8,9 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent
 qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(PurvanshOptimizer WIN32
-    src/main.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
+    src/main.cpp src/maximum-playbook.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
     src/license.cpp src/license.h src/license_pubkey.h)
+set_target_properties(PurvanshOptimizer PROPERTIES OUTPUT_NAME "Adrenaline")
 set_source_files_properties(ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(PurvanshOptimizer
     URI Purvansh.Optimizer
@@ -62,11 +63,11 @@ if(WIN32)
     )
     install(SCRIPT "${deploy_qt}")
     set(CPACK_GENERATOR "NSIS;WIX")
-    set(CPACK_PACKAGE_NAME "Purvansh Optimizer")
+    set(CPACK_PACKAGE_NAME "Adrenaline")
     set(CPACK_PACKAGE_VENDOR "Purvansh Gaming")
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Purvansh Optimizer")
-    set(CPACK_PACKAGE_FILE_NAME "PurvanshOptimizer-${PROJECT_VERSION}-win-x64")
-    set(CPACK_PACKAGE_EXECUTABLES "PurvanshOptimizer;Purvansh Optimizer")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Adrenaline")
+    set(CPACK_PACKAGE_FILE_NAME "Adrenaline-${PROJECT_VERSION}-win-x64")
+    set(CPACK_PACKAGE_EXECUTABLES "Adrenaline;Adrenaline")
     set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
     set(CPACK_NSIS_EXECUTABLES_DIRECTORY "${CMAKE_INSTALL_BINDIR}")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico")

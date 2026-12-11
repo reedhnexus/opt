@@ -147,7 +147,7 @@ ColumnLayout {
             Text { text: "Activate your licence"; color: Theme.ink; font.pixelSize: 18; font.weight: Font.DemiBold }
             Text {
                 Layout.fillWidth: true
-                text: "Paste the licence key you received from Purvansh Gaming. Activation works offline."
+                text: "Paste the licence key you received for Adrenaline. Activation works offline."
                 color: Theme.muted
                 font.pixelSize: 13
                 wrapMode: Text.WordWrap

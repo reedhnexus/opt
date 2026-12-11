@@ -102,7 +102,7 @@ Info verify(const QString &raw, qint64 nowSecs)
 #else
     const auto parts = token.split(QLatin1Char('.'));
     if (parts.size() != 3 || parts.at(0) != QLatin1String("PVOP1")) {
-        info.error = QStringLiteral("This is not a Purvansh Optimizer licence key.");
+        info.error = QStringLiteral("This is not a Adrenaline licence key.");
         return info;
     }
 

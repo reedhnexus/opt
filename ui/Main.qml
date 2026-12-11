@@ -8,15 +8,14 @@ ApplicationWindow {
     required property var backend
     property int page: 0
     property var cpuHist: []
-    property int tabDirection: 1
     readonly property bool signedIn: backend.user.length > 0
     readonly property var sections: [
         { label: "Dashboard", icon: "overview", caption: "System usage, game sessions and performance profiles" },
         { label: "Power plans", icon: "power", caption: "Switch Windows power plans and restore your previous plan" },
-        { label: "Tweaks", icon: "tools", caption: "Apply Windows settings from Purvansh Optimizer" },
+        { label: "Tweaks", icon: "tools", caption: "Apply Windows settings from Adrenaline" },
         { label: "Licence", icon: "key", caption: "Activate or manage your licence" },
         { label: "Debloat", icon: "disk", caption: "Review installed apps, storage and removal effects" },
-        { label: "Settings", icon: "settings", caption: "Personalize Purvansh Optimizer" },
+        { label: "Settings", icon: "settings", caption: "Personalize Adrenaline" },
         { label: "Game Mode", icon: "game", caption: "Choose how Windows handles your gaming sessions" },
         { label: "Hardware", icon: "pulse", caption: "Track process and system usage while you play" }
     ]
@@ -27,7 +26,7 @@ ApplicationWindow {
     minimumHeight: 660
     visible: true
     color: Theme.bg0
-    title: "Purvansh Optimizer"
+    title: "Adrenaline"
     background: GlassBackdrop {}
     palette.window: Theme.bg0
     palette.windowText: Theme.ink
@@ -53,8 +52,6 @@ ApplicationWindow {
     function goTo(target) {
         if (page === target)
             return
-        const order = [0, 6, 7, 1, 2, 4, 3, 5]
-        tabDirection = order.indexOf(target) >= order.indexOf(page) ? 1 : -1
         page = target
         if (target === 1)
             backend.refreshPower()
@@ -128,7 +125,6 @@ ApplicationWindow {
                             required property int modelData
                             Layout.fillWidth: true
                             implicitHeight: 41
-                            enabled: !window.backend.windowsBusy || window.page === modelData
                             text: window.sections[modelData].label
                             iconName: window.sections[modelData].icon
                             active: window.page === modelData
@@ -228,32 +224,31 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     contentWidth: availableWidth
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                    rightPadding: 8
+                    // Leave a fixed gap so the bar never overlaps page controls.
+                    rightPadding: Math.max(20, effectiveScrollBarWidth + 8)
                     clip: true
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
                     Loader {
                         id: pageLoader
                         width: scroller.availableWidth
-                        property real slide: 0
-                        transform: Translate { x: pageLoader.slide }
                         sourceComponent: [overviewPage, powerPage, tuningPage, licensePage,
                                           debloatPage, settingsPage, gamePage, hardwarePage][window.page]
                         onLoaded: {
-                            scroller.contentItem.contentY = 0
+                            scroller.contentItem.cancelFlick()
+                            scroller.contentItem.contentY = scroller.contentItem.originY
                             reveal.stop()
-                            if (Theme.motion) {
-                                opacity = 0
-                                slide = window.tabDirection * 22
+                            opacity = Theme.motion ? 0.35 : 1
+                            if (Theme.motion)
                                 reveal.start()
-                            } else {
-                                opacity = 1
-                                slide = 0
-                            }
                         }
-                        ParallelAnimation {
+                        NumberAnimation {
                             id: reveal
-                            NumberAnimation { target: pageLoader; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
-                            NumberAnimation { target: pageLoader; property: "slide"; to: 0; duration: 280; easing.type: Easing.OutCubic }
+                            target: pageLoader
+                            property: "opacity"
+                            to: 1
+                            duration: 220
+                            easing.type: Easing.OutCubic
                         }
                     }
                 }

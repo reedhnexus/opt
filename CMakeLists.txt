@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(PurvanshOptimizer VERSION 1.3.0 LANGUAGES CXX)
+project(PurvanshOptimizer VERSION 1.3.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent
 qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(PurvanshOptimizer WIN32
-    src/main.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
+    src/main.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
     src/license.cpp src/license.h src/license_pubkey.h)
 set_source_files_properties(ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(PurvanshOptimizer
@@ -25,7 +25,7 @@ qt_add_qml_module(PurvanshOptimizer
         ui/ToolsPage.qml ui/LicensePage.qml ui/DebloatPage.qml ui/SettingsPage.qml
     RESOURCES ui/shaders/liquid-lens.frag.qsb
 )
-qt_add_resources(PurvanshOptimizer "windows_tuning" PREFIX "/" FILES src/windows-tuning.ps1 src/windows-apps.ps1)
+qt_add_resources(PurvanshOptimizer "windows_tuning" PREFIX "/" FILES src/windows-tuning.ps1 src/windows-apps.ps1 src/windows-task-bootstrap.ps1)
 target_link_libraries(PurvanshOptimizer PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent
 )
@@ -35,6 +35,14 @@ if(WIN32)
     target_include_directories(PurvanshOptimizer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_definitions(PurvanshOptimizer PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(PurvanshOptimizer PRIVATE PowrProf bcrypt pdh)
+    set(presentmon "${CMAKE_CURRENT_SOURCE_DIR}/third-party/presentmon/PresentMon.exe")
+    file(SHA256 "${presentmon}" presentmon_sha256)
+    if(NOT presentmon_sha256 STREQUAL "364e5d98d4d134bd54dd25c22ed2ca2f4883f8bc3ed6502bee0c151e3436d30c")
+        message(FATAL_ERROR "PresentMon binary failed its checksum check")
+    endif()
+    add_custom_command(TARGET PurvanshOptimizer POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${presentmon}" "$<TARGET_FILE_DIR:PurvanshOptimizer>/PresentMon.exe"
+        VERBATIM)
     if(NOT MSVC)
         target_compile_definitions(PurvanshOptimizer PRIVATE PVOP_RESOURCE_MANIFEST)
     endif()
@@ -47,6 +55,8 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS PurvanshOptimizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(WIN32)
+    install(FILES "${presentmon}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES third-party/presentmon/LICENSE.txt DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME PresentMon-LICENSE.txt)
     qt_generate_deploy_qml_app_script(
         TARGET PurvanshOptimizer OUTPUT_SCRIPT deploy_qt NO_TRANSLATIONS
     )

@@ -14,7 +14,7 @@ TextField {
     color: Theme.ink
     placeholderTextColor: Theme.dim
     selectionColor: Theme.action
-    selectedTextColor: Theme.onAction
+    selectedTextColor: Theme.actionText
     font.pixelSize: 15
     echoMode: revealable && !revealed ? TextInput.Password : TextInput.Normal
 

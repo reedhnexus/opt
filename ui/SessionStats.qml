@@ -15,8 +15,8 @@ RowLayout {
         model: [
             { name: stats.average ? "Avg. CPU" : "CPU", value: stats.percent(stats.average ? stats.hardware.averageCpu : stats.hardware.cpu) },
             { name: stats.average ? "Avg. GPU" : "GPU", value: stats.percent(stats.average ? stats.hardware.averageGpu : stats.hardware.gpu) },
-            { name: "Process RAM", value: stats.hardware.memoryMiB === undefined || stats.hardware.memoryMiB < 0
-                                         ? "—" : stats.hardware.memoryMiB + " MiB" }
+            { name: "Avg. FPS", value: stats.hardware.averageFps === undefined || stats.hardware.averageFps < 0
+                                       ? "—" : String(stats.hardware.averageFps) }
         ]
         ColumnLayout {
             required property var modelData

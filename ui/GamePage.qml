@@ -44,30 +44,50 @@ ColumnLayout {
                 Layout.fillWidth: true
                 from: 0; to: 1; stepSize: 1
                 snapMode: Slider.SnapAlways
-                implicitHeight: 32
+                implicitHeight: 39
+                property real glassPosition: visualPosition
+                Behavior on glassPosition {
+                    enabled: Theme.motion
+                    NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
+                }
+
                 background: Rectangle {
-                    x: profile.leftPadding
+                    x: profile.leftPadding + 8
                     y: (profile.height - height) / 2
-                    width: profile.availableWidth
-                    height: 8
-                    radius: 4
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: Theme.cyan }
-                        GradientStop { position: 0.55; color: Theme.blue }
-                        GradientStop { position: 1; color: Theme.amber }
+                    width: profile.availableWidth - 16
+                    height: 10
+                    radius: 5
+                    color: Theme.alpha(Theme.raised, 0.90)
+                    border.width: 1
+                    border.color: Theme.stroke
+                    Rectangle {
+                        x: 1
+                        y: 1
+                        width: (parent.width - 2) * profile.glassPosition
+                        height: parent.height - 2
+                        radius: 4
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Theme.strokeHi }
+                            GradientStop { position: 1; color: Theme.amber }
+                        }
                     }
                 }
+
                 handle: Rectangle {
-                    width: 11
-                    height: 26
-                    radius: 5
-                    x: profile.leftPadding + profile.visualPosition * (profile.availableWidth - width)
+                    width: 18
+                    height: 34
+                    radius: 9
+                    x: profile.leftPadding + profile.glassPosition * (profile.availableWidth - width)
                     y: (profile.height - height) / 2
-                    color: profile.value === 1 ? Theme.amber : Theme.cyan
-                    border.color: Theme.ink
+                    scale: profile.pressed && Theme.motion ? 1.12 : 1.0
                     border.width: profile.visualFocus ? 2 : 1
-                    Behavior on color { ColorAnimation { duration: Theme.ms(200) } }
+                    border.color: profile.visualFocus ? Theme.ink : Theme.strokeHi
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Theme.reflection }
+                        GradientStop { position: 1; color: Theme.raised }
+                    }
+                    Behavior on scale { NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutBack } }
                 }
             }
             Text {

@@ -18,11 +18,14 @@ $interactive = -not $Action
 if ($interactive) { $Action = 'issue' }
 if (-not $KeyPath) {
     $KeyPath = $env:PVOP_PRIVATE_KEY
-    if (-not $KeyPath -and $interactive) {
-        $KeyPath = (Read-Host 'Private PEM path').Trim().Trim('"')
+    if (-not $KeyPath -and $env:LOCALAPPDATA) {
+        $KeyPath = Join-Path $env:LOCALAPPDATA 'PurvanshOptimizer/issuer.pem'
     }
 }
-if (-not $KeyPath) { throw 'Supply -KeyPath or set PVOP_PRIVATE_KEY.' }
+if (-not $KeyPath -or ($Action -ne 'init' -and -not (Test-Path -LiteralPath $KeyPath -PathType Leaf))) {
+    [Console]::Error.WriteLine('Keygen setup is required. See the one-time setup in README.md.')
+    exit 1
+}
 $KeyPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($KeyPath)
 
 function ConvertTo-Base64Url([byte[]] $Bytes) {
@@ -82,10 +85,7 @@ try {
 
     if ($interactive) {
         $Name = Read-Host 'Customer name'
-        $Machine = Read-Host 'Machine ID (blank for any PC)'
-        $inputTier = Read-Host 'Tier (Enter for Pro)'
-        if ($inputTier.Trim()) { $Tier = $inputTier }
-        $term = Read-Host 'Number of days or L for lifetime'
+        $term = Read-Host 'Validity in days (or L for lifetime)'
         if ($term.Trim() -ieq 'L') { $Lifetime = $true }
         elseif (-not [int]::TryParse($term, [ref] $Days)) { throw 'Enter a whole number of days or L.' }
     }

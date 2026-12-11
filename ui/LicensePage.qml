@@ -170,7 +170,7 @@ ColumnLayout {
                     placeholderText: "PVOP1.…"
                     placeholderTextColor: Theme.dim
                     selectionColor: Theme.action
-                    selectedTextColor: Theme.onAction
+                    selectedTextColor: Theme.actionText
                     font.family: "Consolas"
                     font.pixelSize: 13
                     background: null
@@ -226,7 +226,7 @@ ColumnLayout {
                 spacing: 4
                 Text { text: "Machine ID"; color: Theme.dim; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 1 }
                 Text {
-                    text: page.backend.machineId
+                    text: page.backend.machineId.slice(0, 4) + "........"
                     color: Theme.ink
                     font.family: "Consolas"
                     font.pixelSize: 20
@@ -235,7 +235,7 @@ ColumnLayout {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "Send this to Purvansh Gaming if your licence must be tied to this PC."
+                    text: "Copy the full Machine ID if you need a device-bound licence."
                     color: Theme.muted
                     font.pixelSize: 12
                     elide: Text.ElideRight

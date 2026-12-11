@@ -71,13 +71,19 @@ function Get-StoreApps([bool] $IncludeSize) {
             $effect = if ($protected) { 'Protected package or shared dependency.' }
                 else { 'Removes this app for this Windows account. Local data, integrations or file associations may be affected.' }
         }
+        $kind = 'Store / MSIX'
+        if ($protected) { $kind = 'Protected' }
+        $bytes = $null
+        if ($IncludeSize) {
+            $bytes = Measure-PackageBytes -Path ($package.InstallLocation) -Clock $clock
+        }
         @{
             id = $id
             name = $name
             publisher = [string]$package.Publisher
-            kind = if ($protected) { 'Protected' } else { 'Store / MSIX' }
-            bytes = if ($IncludeSize) { Measure-PackageBytes $package.InstallLocation $clock }
-            version = [string]$package.Version
+            kind = $kind
+            bytes = $bytes
+            version = [string]($package.Version)
             effect = $effect
             removable = -not $protected
         }
@@ -112,20 +118,31 @@ function Get-DesktopApps {
                             $msi = -not $blocked -and $hive -eq 'LocalMachine' -and
                                 $name -ne 'Purvansh Optimizer' -and $item.GetValue('WindowsInstaller') -eq 1 -and
                                 $key -match '^\{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$'
+                            $kind = 'Desktop'
+                            $productCode = $null
+                            $bytes = $null
+                            $effect = "The app's Windows uninstaller controls removal. Local data, shortcuts and associations may be affected."
+                            if ($blocked) {
+                                $kind = 'Protected'
+                                $effect = 'The installer did not register a supported removal option.'
+                            } elseif ($msi) {
+                                $kind = 'Desktop MSI'
+                                $productCode = $key
+                            }
+                            if (($size -is [int] -or $size -is [long]) -and $size -gt 0) {
+                                $bytes = [long]$size * 1024
+                            }
                             @{
                                 id = "desktop:${hive}:${view}:$key"
                                 name = $name
                                 publisher = $publisher
-                                kind = if ($blocked) { 'Protected' } elseif ($msi) { 'Desktop MSI' } else { 'Desktop' }
-                                bytes = if ($size -is [int] -or $size -is [long]) {
-                                    if ($size -gt 0) { [long]$size * 1024 }
-                                }
+                                kind = $kind
+                                bytes = $bytes
                                 version = $version
-                                effect = if ($blocked) { 'The installer did not register a supported removal option.' } else {
-                                    'The app''s Windows uninstaller controls removal. Local app data, shortcuts and associations may be affected.' }
+                                effect = $effect
                                 removable = $msi
-                                productCode = if ($msi) { $key }
-                                desktopAction = -not $blocked -and -not $msi
+                                productCode = $productCode
+                                desktopAction = (-not $blocked -and -not $msi)
                             }
                         } finally { $item.Dispose() }
                     }

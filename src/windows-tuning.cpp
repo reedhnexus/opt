@@ -102,10 +102,13 @@ void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &argu
 
     QFile script(QStringLiteral(":/src/windows-tuning.ps1"));
     QFile inventory(QStringLiteral(":/src/windows-apps.ps1"));
+    QFile bootstrapFile(QStringLiteral(":/src/windows-task-bootstrap.ps1"));
+    const bool needsInventory = operation == QStringLiteral("apps") || operation == QStringLiteral("remove");
     wchar_t systemDirectory[MAX_PATH]{};
     const auto length = GetSystemDirectoryW(systemDirectory, MAX_PATH);
     if (!length || length >= MAX_PATH || !script.open(QIODevice::ReadOnly)
-        || !inventory.open(QIODevice::ReadOnly)) {
+        || !bootstrapFile.open(QIODevice::ReadOnly)
+        || (needsInventory && !inventory.open(QIODevice::ReadOnly))) {
         setStatus(QStringLiteral("Windows tuning could not start."));
         return;
     }
@@ -113,12 +116,12 @@ void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &argu
     auto request = arguments;
     request.insert(QStringLiteral("operation"), operation);
     request.insert(QStringLiteral("exe"), m_graphicsTarget);
-    const auto json = QJsonDocument::fromVariant(request).toJson(QJsonDocument::Compact).toBase64();
-    const auto payload = QByteArray("$request = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('")
-        + json + "')) | ConvertFrom-Json\n" + inventory.readAll() + '\n' + script.readAll();
-    // Keep the app's embedded script and request out of the Windows command-line length limit.
-    const QString bootstrap = QStringLiteral(
-        "$source = [Console]::In.ReadToEnd(); & ([ScriptBlock]::Create($source))");
+    QVariantMap envelope{{QStringLiteral("request"), request},
+                         {QStringLiteral("tuning"), QString::fromUtf8(script.readAll())}};
+    if (needsInventory)
+        envelope.insert(QStringLiteral("inventory"), QString::fromUtf8(inventory.readAll()));
+    const auto payload = QJsonDocument::fromVariant(envelope).toJson(QJsonDocument::Compact);
+    const QString bootstrap = QString::fromUtf8(bootstrapFile.readAll());
     const QByteArray utf16(reinterpret_cast<const char *>(bootstrap.utf16()), bootstrap.size() * 2);
     const auto context = request.value(QStringLiteral("context")).toString();
     const QString executable = QString::fromWCharArray(systemDirectory, int(length))
@@ -164,8 +167,8 @@ void Optimizer::finishWindowsTask(QProcess *process, bool succeeded)
     if (!succeeded || !output.isObject()) {
         m_windowsMessage = QStringLiteral("Windows did not return a result.");
         const QString detail = QString::fromUtf8(process->readAllStandardError()).simplified();
-        if (!detail.isEmpty())
-            m_windowsMessage += QStringLiteral(" ") + detail.left(500);
+        if (!detail.isEmpty() && !detail.contains(QStringLiteral("#< CLIXML")))
+            m_windowsMessage += QStringLiteral(" ") + detail.left(240);
         if (result.isEmpty() && process->error() == QProcess::FailedToStart)
             m_windowsMessage = process->errorString();
     } else {

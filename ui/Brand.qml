@@ -11,7 +11,7 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             text: "P"
-            color: Theme.onAction
+            color: Theme.actionText
             font.pixelSize: 21
             font.weight: Font.Bold
         }

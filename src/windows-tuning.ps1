@@ -49,6 +49,9 @@ function Get-HypervisorLaunch {
 function Get-State {
     $gpuValue = if ($request.exe) { [string](Read-Value $graphics $request.exe) } else { "" }
     $storagePolicy = Read-Value "$policy\StorageSense" "AllowStorageSenseGlobal"
+    $storageEnabled = (Read-Value $storage '01') -eq 1
+    if ($null -ne $storagePolicy) { $storageEnabled = $storagePolicy -eq 1 }
+    $hypervisorDisabled = Get-HypervisorLaunch
     @{
         elevated = $elevated
         gameMode = ((Read-Value $gameMode 'AutoGameModeEnabled') -ne 0)
@@ -57,10 +60,10 @@ function Get-State {
         suggestions = ((Read-Value "$policy\CloudContent" 'DisableSoftLanding') -eq 1)
         telemetry = ((Read-Value $diagnostics 'AllowTelemetry') -in @(0, 1))
         background = ((Read-Value $privacy 'LetAppsRunInBackground') -eq 2)
-        storage = if ($null -eq $storagePolicy) { (Read-Value $storage '01') -eq 1 } else { $storagePolicy -eq 1 }
+        storage = $storageEnabled
         storageManaged = $null -ne $storagePolicy
         gpu = ($gpuValue -match '(?:^|;)GpuPreference=1(?:;|$)') -eq $true
-        hypervisor = Get-HypervisorLaunch
+        hypervisor = $hypervisorDisabled
     }
 }
 

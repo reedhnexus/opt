@@ -19,9 +19,9 @@ Item {
 
     Repeater {
         model: [
-            { x: 0.02, y: -0.4, size: 0.88, strength: 0.23, tone: "blue", depth: 55 },
-            { x: 0.65, y: 0.10, size: 0.76, strength: 0.19, tone: "violet", depth: -40 },
-            { x: 0.32, y: 0.61, size: 0.72, strength: 0.15, tone: "cyan", depth: 35 }
+            { x: 0.02, y: -0.4, size: 0.88, strength: 0.23, tone: "reflection", depth: 55 },
+            { x: 0.65, y: 0.10, size: 0.76, strength: 0.19, tone: "haze", depth: -40 },
+            { x: 0.32, y: 0.61, size: 0.72, strength: 0.15, tone: "reflection", depth: 35 }
         ]
         Glow {
             required property var modelData

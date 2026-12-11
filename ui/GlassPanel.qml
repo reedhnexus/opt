@@ -5,14 +5,14 @@ Rectangle {
     property color edge: Theme.stroke
     property color upper: Theme.panelTop
 
-    radius: 17
+    radius: 20
     border.width: 1
     border.color: panelHover.hovered ? Theme.strokeHi : edge
     color: upper
     gradient: Gradient {
-        GradientStop { position: 0; color: Theme.alpha(panel.upper, 0.84) }
-        GradientStop { position: 0.58; color: Theme.alpha(panel.upper, 0.69) }
-        GradientStop { position: 1; color: Theme.alpha(Theme.bg1, 0.86) }
+        GradientStop { position: 0; color: Theme.alpha(panel.upper, 0.96) }
+        GradientStop { position: 0.58; color: Theme.alpha(panel.upper, 0.60) }
+        GradientStop { position: 1; color: Theme.alpha(Theme.bg1, 0.72) }
     }
 
     HoverHandler { id: panelHover }
@@ -26,7 +26,7 @@ Rectangle {
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: "transparent" }
-            GradientStop { position: 0.40; color: Theme.alpha(Theme.cyan, 0.34) }
+            GradientStop { position: 0.40; color: Theme.alpha(Theme.reflection, 0.96) }
             GradientStop { position: 1; color: "transparent" }
         }
     }

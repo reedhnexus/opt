@@ -40,7 +40,7 @@ Button {
                 id: label
                 text: control.text
                 visible: text.length > 0
-                color: control.primary ? Theme.onAction : (control.locked ? Theme.amber : Theme.ink)
+                color: control.primary ? Theme.actionText : (control.locked ? Theme.amber : Theme.ink)
                 font: control.font
                 anchors.verticalCenter: parent.verticalCenter
             }

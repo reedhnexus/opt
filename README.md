@@ -1,12 +1,14 @@
-# Purvansh Optimizer 1.3.0
+# Purvansh Optimizer 1.3.1
 
-Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. Settings remembers your theme and controls motion for theme, tab and parallax transitions. Local profiles and existing licences keep their original formats.
+Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. Local profiles and existing licences keep their original formats.
 
 ## Game Mode and hardware monitor
 
 **Balanced** selects the standard Windows Balanced power plan where available and enables Windows Game Mode. The Power plans page can restore the previous plan. The Game Mode toggle is also available separately. **Maximum performance** previews the custom Purvansh playbook. Its apply control is disabled until a playbook is implemented.
 
-To monitor a game, launch it, open **Hardware**, choose its window, and select **Start tracking**. The app samples the chosen process until it exits or you stop tracking. The latest session remains visible until you sign out or start another. CPU usage is normalized to the machine’s logical processors, RAM is the process working set, and GPU usage shows the busiest engine exposed by Windows. GPU readings can be unavailable on some drivers, and frame-rate capture is outside this version.
+To monitor a game, launch it, open **Hardware**, choose it, and select **Start tracking**. The picker recognizes supported game executables, including VALORANT, Roblox, Fortnite, Counter-Strike 2 and Minecraft for Windows. The latest session remains visible until you sign out or start another. CPU usage is normalized to logical processors and GPU usage shows the busiest engine exposed by Windows.
+
+Average FPS comes from displayed-frame timing recorded by Intel PresentMon for the selected process. The reading shows a dash until usable frames arrive. It can remain unavailable when Windows or the game does not expose display events. The package contains the version 2.3.1 console binary and its MIT licence, and verifies the release hash before capture.
 
 ## Windows controls
 
@@ -39,14 +41,15 @@ The issuer tool uses PowerShell 7.4 or newer. Customers only need the app. Insta
 winget install --id Microsoft.PowerShell --source winget
 ```
 
-Open a new Command Prompt in the extracted project, then run `tools\keygen.cmd` for interactive prompts or use a command below. Keep both issuer files in `tools` alongside the source tree. Keep your private PEM outside the repository and customer installer.
+**One-time issuer setup.** Place your existing matching signing key at `%LOCALAPPDATA%\PurvanshOptimizer\issuer.pem`, or set the `PVOP_PRIVATE_KEY` environment variable to its path. Keep the key outside the project and customer installer.
 
+Run `tools\keygen.cmd` from the extracted project. It asks for the customer name and validity, then prints a Pro licence. Enter a number of days or `L` for lifetime. The command-line options below are available for device binding or automation.
 ```cmd
 tools\keygen.cmd -Action issue -KeyPath "C:\Private\license_private.pem" -Name "Customer Name" -Machine AAAAA-BBBBB-CCCCC-DDDDD -Tier Pro -Days 365
 tools\keygen.cmd -Action issue -KeyPath "C:\Private\license_private.pem" -Name "Customer Name" -Lifetime
 ```
 
-The command prints a `PVOP1` licence for the app's **Licence** page. Copy the customer’s Machine ID from that page when you want a machine-bound licence. If you omit `-Machine`, it can activate on any PC. You can also set the `PVOP_PRIVATE_KEY` environment variable for your issuer session instead of supplying `-KeyPath`.
+The command prints a `PVOP1` licence for the app's **Licence** page. Use **Copy** on the customer’s Licence page to get the full Machine ID for a machine-bound licence. The page displays a shortened preview. If you omit `-Machine`, it can activate on any PC. You can also set the `PVOP_PRIVATE_KEY` environment variable for your issuer session instead of supplying `-KeyPath`.
 
 The archive retains the original public key. Using the original matching ECDSA P-256 private PEM preserves compatibility with issued keys and existing installs. If that PEM is lost, generate a new private key and update the source public key in a private copy of the project.
 
@@ -68,7 +71,7 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `PurvanshOptimizer-1.3.0-win-x64.exe` and `PurvanshOptimizer-1.3.0-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU sampling and app removal on Windows before distributing. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `PurvanshOptimizer-1.3.1-win-x64.exe` and `PurvanshOptimizer-1.3.1-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
 
 To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
 

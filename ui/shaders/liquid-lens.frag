@@ -20,7 +20,7 @@ void main()
     float band = exp(-9.0 * abs(curve + 0.41));
     float rim = exp(-19.0 * abs(edge + 0.025));
     float fresnel = rim * (0.5 + 0.5 * clamp(-p.y + p.x, -1.0, 1.0));
-    vec3 rgb = mix(lens.lightColor.rgb, vec3(0.76, 0.87, 1.0), band * 0.40);
+    vec3 rgb = mix(lens.lightColor.rgb, vec3(1.0, 0.98, 0.95), band * 0.40);
     float alpha = mask * clamp(0.05 + 0.20 * band + 0.48 * fresnel, 0.0, 1.0);
     fragColor = vec4(rgb * alpha, alpha) * lens.qt_Opacity;
 }

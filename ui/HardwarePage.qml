@@ -18,7 +18,7 @@ ColumnLayout {
             spacing: 9
             Text {
                 Layout.fillWidth: true
-                text: page.backend.windows ? "Launch a game, then choose its window"
+                text: page.backend.windows ? "Launch a supported game, then select it"
                                            : "Process and GPU telemetry require Windows"
                 color: Theme.ink
                 font.pixelSize: 17
@@ -33,7 +33,7 @@ ColumnLayout {
                     model: page.backend.gameWindows
                     textRole: "name"
                     valueRole: "pid"
-                    displayText: currentIndex < 0 ? "No game window available" : currentText
+                    displayText: currentIndex < 0 ? "No supported game running" : currentText
                     Accessible.name: "Running game window"
                 }
                 GlassButton {
@@ -50,7 +50,7 @@ ColumnLayout {
             }
             Text {
                 Layout.fillWidth: true
-                text: page.backend.hardware.error || "Tracking continues while the game is minimized and stops when its process exits."
+                text: page.backend.hardware.error || "Supported games include VALORANT, Roblox, Fortnite and Counter-Strike 2."
                 textFormat: Text.PlainText
                 color: page.backend.hardware.error ? Theme.rose : Theme.muted
                 wrapMode: Text.WordWrap
@@ -61,7 +61,7 @@ ColumnLayout {
 
     GlassPanel {
         Layout.fillWidth: true
-        implicitHeight: 207
+        implicitHeight: 228
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
@@ -98,6 +98,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: "Session averages · CPU " + (page.backend.hardware.averageCpu >= 0 ? page.backend.hardware.averageCpu + "%" : "—")
                       + "  ·  GPU " + (page.backend.hardware.averageGpu >= 0 ? page.backend.hardware.averageGpu + "%" : "—")
+                      + (page.backend.hardware.fpsStatus ? "\n" + page.backend.hardware.fpsStatus : "")
                 color: Theme.muted
             }
             Item { Layout.fillHeight: true }

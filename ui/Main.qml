@@ -37,18 +37,18 @@ ApplicationWindow {
     palette.button: Theme.raised
     palette.buttonText: Theme.ink
     palette.highlight: Theme.action
-    palette.highlightedText: Theme.onAction
+    palette.highlightedText: Theme.actionText
     palette.mid: Theme.stroke
 
     Settings {
         id: appearance
         category: "appearance"
-        property bool dark: true
+        property bool darkTheme: false
         property bool motion: true
     }
 
     Binding { target: Theme; property: "motion"; value: appearance.motion }
-    Binding { target: Theme; property: "dark"; value: appearance.dark }
+    Binding { target: Theme; property: "dark"; value: appearance.darkTheme }
 
     function goTo(target) {
         if (page === target)
@@ -99,7 +99,7 @@ ApplicationWindow {
         id: login
         LoginScreen {
             backend: window.backend
-            onAppearanceRequested: appearance.dark = !appearance.dark
+            onAppearanceRequested: appearance.darkTheme = !appearance.darkTheme
         }
     }
 
@@ -288,9 +288,9 @@ ApplicationWindow {
     Component {
         id: settingsPage
         SettingsPage {
-            dark: appearance.dark
+            dark: appearance.darkTheme
             motion: appearance.motion
-            onThemeRequested: enabled => appearance.dark = enabled
+            onThemeRequested: enabled => appearance.darkTheme = enabled
             onMotionRequested: enabled => appearance.motion = enabled
         }
     }

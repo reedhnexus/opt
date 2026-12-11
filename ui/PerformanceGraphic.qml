@@ -12,7 +12,7 @@ Item {
         width: 250
         height: 240
         strength: 0.35
-        color: Theme.blue
+        color: Theme.haze
     }
     Repeater {
         model: 3
@@ -54,7 +54,7 @@ Item {
                 anchors.fill: parent
                 visible: parent.index === 0 && GraphicsInfo.api !== GraphicsInfo.Software
                 property point drift: Qt.point(graphic.tiltX, graphic.tiltY)
-                property color lightColor: Theme.cyan
+                property color lightColor: Theme.reflection
                 fragmentShader: "shaders/liquid-lens.frag.qsb"
             }
             Icon {

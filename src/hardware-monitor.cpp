@@ -1,6 +1,13 @@
 #include "hardware-monitor.h"
+#include "frame-stats.h"
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
+#include <QProcess>
+#include <QUuid>
 #include <QSet>
 #include <iterator>
 #include <vector>
@@ -12,7 +19,6 @@
 #include <windows.h>
 #include <pdh.h>
 #include <pdhmsg.h>
-#include <psapi.h>
 #endif
 
 struct HardwareMonitor::State {
@@ -20,6 +26,9 @@ struct HardwareMonitor::State {
 #ifdef Q_OS_WIN
     HANDLE process = nullptr;
     DWORD pid = 0;
+    QProcess fpsCapture;
+    QString fpsSession;
+    FrameStats frames;
     PDH_HQUERY gpuQuery = nullptr;
     PDH_HCOUNTER gpuCounter = nullptr;
     bool gpuInitialized = false;
@@ -52,6 +61,37 @@ struct WindowInventory {
     QSet<DWORD> seen;
 };
 
+QString gameName(HANDLE process)
+{
+    wchar_t image[32768]{};
+    DWORD size = DWORD(std::size(image));
+    if (!QueryFullProcessImageNameW(process, 0, image, &size))
+        return {};
+    const QString exe = QFileInfo(QString::fromWCharArray(image, int(size))).fileName().toLower();
+    static const QHash<QString, QString> games{
+        {"valorant-win64-shipping.exe", "VALORANT"},
+        {"robloxplayerbeta.exe", "Roblox"}, {"robloxplayer.exe", "Roblox"},
+        {"fortniteclient-win64-shipping.exe", "Fortnite"},
+        {"cs2.exe", "Counter-Strike 2"},
+        {"minecraft.windows.exe", "Minecraft for Windows"},
+        {"r5apex.exe", "Apex Legends"}, {"r5apex_dx12.exe", "Apex Legends"},
+        {"overwatch.exe", "Overwatch 2"},
+        {"rocketleague.exe", "Rocket League"},
+        {"league of legends.exe", "League of Legends"},
+        {"dota2.exe", "Dota 2"},
+        {"tslgame.exe", "PUBG: Battlegrounds"},
+        {"rainbowsix.exe", "Rainbow Six Siege"}, {"rainbowsix_dx11.exe", "Rainbow Six Siege"},
+        {"gta5.exe", "Grand Theft Auto V"}, {"gta5_enhanced.exe", "Grand Theft Auto V Enhanced"},
+        {"rdr2.exe", "Red Dead Redemption 2"},
+        {"eldenring.exe", "Elden Ring"}, {"cyberpunk2077.exe", "Cyberpunk 2077"},
+        {"genshinimpact.exe", "Genshin Impact"}, {"yuanshen.exe", "Genshin Impact"},
+        {"starrail.exe", "Honkai: Star Rail"},
+        {"helldivers2.exe", "Helldivers 2"}, {"warframe.x64.exe", "Warframe"},
+        {"deadbydaylight-win64-shipping.exe", "Dead by Daylight"}
+    };
+    return games.value(exe);
+}
+
 BOOL CALLBACK collectWindow(HWND window, LPARAM data)
 {
     if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER))
@@ -61,14 +101,35 @@ BOOL CALLBACK collectWindow(HWND window, LPARAM data)
     auto &inventory = *reinterpret_cast<WindowInventory *>(data);
     if (!pid || pid == GetCurrentProcessId() || inventory.seen.contains(pid))
         return TRUE;
-    wchar_t title[512]{};
-    const int length = GetWindowTextW(window, title, int(std::size(title)));
-    if (length <= 0)
-        return TRUE;
     inventory.seen.insert(pid);
-    inventory.windows.append(QVariantMap{{"pid", uint(pid)},
-                                         {"name", QString::fromWCharArray(title, length)}});
+    const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process)
+        return TRUE;
+    const auto name = gameName(process);
+    CloseHandle(process);
+    if (!name.isEmpty())
+        inventory.windows.append(QVariantMap{{"pid", uint(pid)}, {"name", name}});
     return TRUE;
+}
+
+QString captureBinary()
+{
+    const auto path = QCoreApplication::applicationDirPath() + QStringLiteral("/PresentMon.exe");
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() != 421312)
+        return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!hash.addData(&file)
+        || hash.result().toHex() != "364e5d98d4d134bd54dd25c22ed2ca2f4883f8bc3ed6502bee0c151e3436d30c")
+        return {};
+    return path;
+}
+
+void hideConsole(QProcess &process)
+{
+    process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->flags |= CREATE_NO_WINDOW;
+    });
 }
 
 struct GpuReading {
@@ -153,6 +214,13 @@ void HardwareMonitor::track(quint32 pid)
         m_state->values.insert("error", QStringLiteral("Windows denied access to this process."));
         return;
     }
+    const auto game = gameName(process);
+    if (game != window->toMap().value("name").toString()) {
+        CloseHandle(process);
+        m_state->values.insert("error", QStringLiteral("The game process changed. Refresh the game list."));
+        return;
+    }
+
     stop();
     auto &state = *m_state;
     state.process = process;
@@ -162,7 +230,21 @@ void HardwareMonitor::track(quint32 pid)
     state.cpuSum = state.gpuSum = 0;
     state.cpuCount = state.gpuCount = 0;
     state.elapsed.start();
-    state.values = {{"name", window->toMap().value("name")}, {"running", true}, {"seconds", 0}};
+    state.values = {{"name", game}, {"running", true}, {"seconds", 0}};
+    state.frames = {};
+    const auto executable = captureBinary();
+    if (executable.isEmpty()) {
+        state.values.insert("fpsStatus", QStringLiteral("FPS capture component unavailable."));
+        return;
+    }
+    state.fpsSession = QStringLiteral("Purvansh-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    hideConsole(state.fpsCapture);
+    state.fpsCapture.start(executable, {
+        "--process_id", QString::number(pid), "--session_name", state.fpsSession,
+        "--v2_metrics", "--output_stdout", "--no_console_stats", "--no_track_input",
+        "--no_track_gpu", "--terminate_on_proc_exit"
+    }, QIODevice::ReadOnly);
+    state.values.insert("fpsStatus", QStringLiteral("Waiting for displayed frames."));
 #else
     Q_UNUSED(pid);
 #endif
@@ -176,7 +258,29 @@ void HardwareMonitor::stop()
         CloseHandle(state.process);
         state.process = nullptr;
     }
+    if (state.fpsCapture.state() != QProcess::NotRunning) {
+        if (state.fpsCapture.state() == QProcess::Starting)
+            state.fpsCapture.waitForStarted(250);
+        const auto executable = captureBinary();
+        if (!executable.isEmpty() && !state.fpsSession.isEmpty()) {
+            QProcess stopCapture;
+            hideConsole(stopCapture);
+            stopCapture.setProgram(executable);
+            stopCapture.setArguments({"--session_name", state.fpsSession, "--terminate_existing_session"});
+            stopCapture.startDetached();
+        }
+        if (!state.fpsCapture.waitForFinished(350)) {
+            state.fpsCapture.kill();
+            state.fpsCapture.waitForFinished(200);
+        }
+    }
+    if (state.pid) {
+        state.frames.append(state.fpsCapture.readAllStandardOutput(), state.pid);
+        state.values.insert("averageFps", state.frames.averageFps());
+    }
+    state.fpsSession.clear();
     state.pid = 0;
+    state.values.remove("fpsStatus");
     state.values.insert("running", false);
     state.values.remove("error");
 #endif
@@ -232,14 +336,19 @@ void HardwareMonitor::sample()
         state.gpuSum += gpu.game;
         ++state.gpuCount;
     }
-    PROCESS_MEMORY_COUNTERS memory{};
-    memory.cb = sizeof(memory);
-    const qint64 memoryMiB = K32GetProcessMemoryInfo(state.process, &memory, sizeof(memory))
-        ? qint64(memory.WorkingSetSize / (1024 * 1024)) : -1;
+    if (!state.fpsSession.isEmpty()) {
+        state.frames.append(state.fpsCapture.readAllStandardOutput(), state.pid);
+        state.fpsCapture.readAllStandardError();
+        const int fps = state.frames.averageFps();
+        state.values.insert("averageFps", fps);
+        if (state.fpsCapture.state() == QProcess::NotRunning)
+            state.values.insert("fpsStatus", QStringLiteral("FPS capture stopped or was blocked by Windows."));
+        else if (fps >= 0)
+            state.values.remove("fpsStatus");
+    }
     state.values.insert("seconds", now / 1000);
     state.values.insert("cpu", usage);
     state.values.insert("gpu", gpu.game);
-    state.values.insert("memoryMiB", memoryMiB);
     state.values.insert("averageCpu", state.cpuCount ? qRound(double(state.cpuSum) / state.cpuCount) : -1);
     state.values.insert("averageGpu", state.gpuCount ? qRound(double(state.gpuSum) / state.gpuCount) : -1);
 #endif

@@ -95,6 +95,13 @@ void Optimizer::applyBalanced()
                                            {"context", report}});
 }
 
+void Optimizer::setMaximumProfile(bool enabled)
+{
+    if (m_user.isEmpty() || !windows() || windowsBusy() || (enabled && !requireLicense()))
+        return;
+    runWindowsTask(QStringLiteral("maximum"), {{QStringLiteral("enabled"), enabled}});
+}
+
 void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &arguments)
 {
 #ifdef Q_OS_WIN
@@ -206,7 +213,10 @@ void Optimizer::finishWindowsTask(QProcess *process, bool succeeded)
     if (!context.isEmpty())
         m_windowsMessage = context + QLatin1Char(' ') + m_windowsMessage;
     m_windowsProcess = nullptr;
+    const bool profileChange = process->property("operation").toString() == QStringLiteral("maximum");
     process->deleteLater();
+    if (profileChange)
+        refreshPower();
     emit windowsChanged();
     if (!m_windowsRefreshQueue.isEmpty())
         runWindowsTask(m_windowsRefreshQueue.takeFirst());

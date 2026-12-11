@@ -1,12 +1,12 @@
-# Adrenaline 1.4.0
+# Adrenaline 1.4.1
 
 Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. The rebrand retains the original local profile and preference storage. If you generated your own issuer key, use your existing `src/license_pubkey.h` when building Adrenaline so it accepts your existing licences.
 
 ## Game Mode and hardware monitor
 
-**Balanced** selects the standard Windows Balanced power plan where available and enables Windows Game Mode. The Power plans page can restore the previous plan. The Game Mode toggle is also available separately. **Maximum performance** opens **Adrenaline Maximum**, the review screen for the official ReviOS 26.10 playbook by Revision. The first selection looks for `Revi-PB-26.10.apbx` in Downloads or asks for the original file. Adrenaline verifies it against Revision’s published SHA-256, then shows where to find it. Choose **Show playbook folder**, open AME Wizard, and drag in the file to review and confirm the Windows changes. The playbook can change Windows security settings and may require a restart. AME Wizard reports its own progress.
+**Maximum performance** runs Adrenaline’s built-in profile when the slider reaches Maximum. It selects an installed Ultimate or High performance power plan if available, enables Windows Game Mode, and turns off background gameplay recording and Windows transparency. The profile saves the affected settings before changing them. Return the slider to **Balanced** to restore the saved values that Adrenaline still controls. Use **Apply Windows Balanced** to select the standard Windows Balanced power plan separately.
 
-Adrenaline keeps the original playbook with its upstream attribution. Use the matching file supplied separately or obtained from the [ReviOS 26.10 release](https://github.com/meetrevision/playbook/releases/tag/26.10). See [Revision’s installation guide](https://www.revi.cc/docs/playbook/install) for the supported workflow.
+The built-in profile works directly with Windows and leaves security protections, Windows Update, applications, and recovery settings alone.
 
 To monitor a game, launch it, open **Hardware**, choose it, and select **Start tracking**. The picker recognizes supported game executables, including VALORANT, Roblox, Fortnite, Counter-Strike 2 and Minecraft for Windows. The latest session remains visible until you sign out or start another. CPU usage is normalized to logical processors and GPU usage shows the busiest engine exposed by Windows.
 
@@ -73,7 +73,7 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `Adrenaline-1.4.0-win-x64.exe` and `Adrenaline-1.4.0-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `Adrenaline-1.4.1-win-x64.exe` and `Adrenaline-1.4.1-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
 
 To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
 

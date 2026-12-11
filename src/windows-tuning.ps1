@@ -11,6 +11,8 @@ $privacy = "$policy\AppPrivacy"
 $gameMode = 'HKCU:\Software\Microsoft\GameBar'
 $capture = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'
 $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+$maximumState = 'HKCU:\Software\Purvansh Gaming\Adrenaline\Maximum'
+$powercfg = Join-Path ([Environment]::SystemDirectory) 'powercfg.exe'
 $bcd = Join-Path ([Environment]::SystemDirectory) 'bcdedit.exe'
 $elevated = ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -46,6 +48,114 @@ function Get-HypervisorLaunch {
     return [bool]($result -match '^\s*hypervisorlaunchtype\s+Off\s*$')
 }
 
+function Invoke-PowerCfg {
+    $output = & $powercfg @args
+    if ($LASTEXITCODE -ne 0) { throw "Windows power configuration failed ($LASTEXITCODE)." }
+    return ($output -join "`n")
+}
+
+function Find-PowerPlanIds([string] $Output) {
+    # GUIDs have the same format on every Windows display language.
+    ([regex]::Matches($Output, '(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b')).Value
+}
+
+function Get-ActivePowerPlan {
+    $id = Find-PowerPlanIds (Invoke-PowerCfg '/getactivescheme') | Select-Object -First 1
+    if (-not $id) { throw 'Could not identify the active Windows power plan.' }
+    return $id
+}
+
+function Get-MaximumSettings {
+    @(
+        @{ Id = 'GameMode'; Path = $gameMode; Name = 'AutoGameModeEnabled'; Value = 1 },
+        @{ Id = 'Capture'; Path = $capture; Name = 'HistoricalCaptureEnabled'; Value = 0 },
+        @{ Id = 'Transparency'; Path = $personalize; Name = 'EnableTransparency'; Value = 0 }
+    )
+}
+
+function Restore-Maximum($Snapshot) {
+    if ($Snapshot.Version -ne 1 -or $null -eq $Snapshot.Previous) {
+        throw 'The Maximum settings backup is invalid.'
+    }
+    $settings = @(Get-MaximumSettings)
+    foreach ($setting in $settings) {
+        $saved = $Snapshot.Previous.PSObject.Properties[$setting.Id]
+        if ($null -eq $saved -or ($null -ne $saved.Value -and $saved.Value -notin @(0, 1))) {
+            throw 'The Maximum settings backup is invalid.'
+        }
+    }
+    $priorPlan = [guid]::Empty
+    if ($Snapshot.AppliedPower -and -not [guid]::TryParse([string]$Snapshot.PreviousPower, [ref]$priorPlan)) {
+        throw 'The saved Windows power plan is invalid.'
+    }
+
+    foreach ($setting in $settings) {
+        $old = $Snapshot.Previous.PSObject.Properties[$setting.Id].Value
+        if ((Read-Value $setting.Path $setting.Name) -eq $setting.Value) {
+            if ($null -eq $old) { Remove-Value $setting.Path $setting.Name }
+            else { Write-Value $setting.Path $setting.Name ([int]$old) }
+        }
+    }
+    if ($Snapshot.AppliedPower -and (Get-ActivePowerPlan) -eq $Snapshot.AppliedPower) {
+        Invoke-PowerCfg '/setactive' ($priorPlan.ToString()) | Out-Null
+    }
+    Remove-Value $maximumState 'Snapshot'
+}
+
+function Set-MaximumProfile([bool] $Enabled) {
+    # Serialize this profile across app windows and keep an undo point across restarts.
+    $mutex = [Threading.Mutex]::new($false, 'Local\AdrenalineMaximumProfile')
+    $locked = $false
+    try {
+        try { $locked = $mutex.WaitOne(0) }
+        catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'Another Adrenaline window is changing Maximum performance.' }
+        $saved = Read-Value $maximumState 'Snapshot'
+        if (-not $Enabled) {
+            if ($saved) { Restore-Maximum (ConvertFrom-Json -InputObject $saved) }
+            return
+        }
+        if ($saved) { return }
+
+        $plans = @(Find-PowerPlanIds (Invoke-PowerCfg '/list'))
+        $target = @('e9a42b02-d5df-448d-aa00-03f14749eb61', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') |
+            Where-Object { $_ -in $plans } | Select-Object -First 1
+        $active = Get-ActivePowerPlan
+        if ($target -eq $active) { $target = $null }
+
+        $settings = @(Get-MaximumSettings)
+        $previous = @{}
+        foreach ($setting in $settings) {
+            $old = Read-Value $setting.Path $setting.Name
+            if ($null -ne $old -and ($old -isnot [int] -or $old -notin @(0, 1))) {
+                throw 'One of the Windows preferences uses an unexpected value. Maximum was left unchanged.'
+            }
+            $previous[$setting.Id] = $old
+        }
+        $snapshot = [pscustomobject]@{
+            Version = 1
+            Previous = [pscustomobject]$previous
+            PreviousPower = $active
+            AppliedPower = $target
+        }
+        Write-Value $maximumState 'Snapshot' (ConvertTo-Json -InputObject $snapshot -Compress) 'String'
+        try {
+            foreach ($setting in $settings) {
+                Write-Value $setting.Path $setting.Name $setting.Value
+            }
+            if ($target) { Invoke-PowerCfg '/setactive' $target | Out-Null }
+        } catch {
+            $failure = $_.Exception.Message
+            try { Restore-Maximum $snapshot }
+            catch { throw "$failure Recovery is pending. Move the slider to Balanced to retry." }
+            throw $failure
+        }
+    } finally {
+        if ($locked) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+}
+
 function Get-State {
     $gpuValue = if ($request.exe) { [string](Read-Value $graphics $request.exe) } else { "" }
     $storagePolicy = Read-Value "$policy\StorageSense" "AllowStorageSenseGlobal"
@@ -54,6 +164,7 @@ function Get-State {
     $hypervisorDisabled = Get-HypervisorLaunch
     @{
         elevated = $elevated
+        maximum = [bool](Read-Value $maximumState 'Snapshot')
         gameMode = ((Read-Value $gameMode 'AutoGameModeEnabled') -ne 0)
         capture = ((Read-Value $capture 'HistoricalCaptureEnabled') -eq 0)
         transparency = ((Read-Value $personalize 'EnableTransparency') -eq 0)
@@ -69,6 +180,9 @@ function Get-State {
 
 $result = @{}
 try {
+    if ($request.operation -eq 'maximum') {
+        Set-MaximumProfile ([bool]$request.enabled)
+    }
     if ($request.operation -eq 'set') {
         if ($request.id -in @('telemetry', 'background', 'hypervisor', 'suggestions') -and -not $elevated) {
             throw 'Administrator access is required for this setting.'
@@ -164,7 +278,7 @@ try {
     $result.error = $_.Exception.Message
 }
 
-if ($request.operation -in @('state', 'set')) {
+if ($request.operation -in @('state', 'set', 'maximum')) {
     try { $result.state = Get-State } catch {
         if (-not $result.error) { $result.error = $_.Exception.Message }
     }

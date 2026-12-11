@@ -43,7 +43,6 @@ class Optimizer final : public QObject
     Q_PROPERTY(QString windowsMessage READ windowsMessage NOTIFY windowsChanged)
     Q_PROPERTY(QString graphicsTarget READ graphicsTarget NOTIFY windowsChanged)
     Q_PROPERTY(QString debloatReport READ debloatReport NOTIFY windowsChanged)
-    Q_PROPERTY(QString maximumPlaybookName READ maximumPlaybookName NOTIFY maximumPlaybookChanged)
     Q_PROPERTY(QVariantMap hardware READ hardware NOTIFY metricsChanged)
     Q_PROPERTY(QVariantList gameWindows READ gameWindows NOTIFY gameWindowsChanged)
 
@@ -96,10 +95,7 @@ public:
     Q_INVOKABLE void refreshInstalledApps();
     Q_INVOKABLE void removeApps(const QStringList &packages);
     Q_INVOKABLE void applyBalanced();
-    Q_INVOKABLE bool prepareMaximumPlaybook();
-    Q_INVOKABLE bool selectMaximumPlaybook(const QUrl &url);
-    Q_INVOKABLE void showMaximumPlaybookFolder();
-    QString maximumPlaybookName() const;
+    Q_INVOKABLE void setMaximumProfile(bool enabled);
     Q_INVOKABLE void openInstalledApps();
     Q_INVOKABLE void refreshGameWindows();
     Q_INVOKABLE void startGameMonitor(quint32 pid);
@@ -114,14 +110,11 @@ signals:
     void statusChanged();
     void licenseChanged();
     void windowsChanged();
-    void maximumPlaybookChanged();
     void gameWindowsChanged();
 
 private:
     void runWindowsTask(const QString &operation, const QVariantMap &arguments = {});
     void finishWindowsTask(QProcess *process, bool succeeded);
-    bool setMaximumPlaybookPath(const QString &path);
-    QString m_maximumPlaybookPath;
     QProcess *m_windowsProcess = nullptr;
     QStringList m_windowsRefreshQueue;
     HardwareMonitor m_monitor;

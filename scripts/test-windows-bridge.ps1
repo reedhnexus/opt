@@ -43,8 +43,8 @@ function Send-TestTask($Operation, $InventorySource) {
 
 # State should work even if the inventory payload cannot be parsed.
 $state = Send-TestTask 'state' 'malformed inventory {'
-if ($state.error -or $state.state.gameMode -isnot [bool]) {
-    throw "State task did not return a Game Mode flag. $($state.error)"
+if ($state.error -or $state.state.gameMode -isnot [bool] -or $state.state.maximum -isnot [bool]) {
+    throw "State task did not return the expected gaming profile flags. $($state.error)"
 }
 $inventoryStub = 'function Get-InstalledInventory { @{ name = "Sample game"; bytes = [long]1234 } }'
 $apps = Send-TestTask 'apps' $inventoryStub

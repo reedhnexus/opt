@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 [CmdletBinding()]
 param(
-    [ValidateSet('issue', 'init', 'public')]
+    [ValidateSet('issue', 'init', 'public', 'check')]
     [string] $Action,
     [string] $KeyPath,
     [string] $Name,
@@ -82,6 +82,11 @@ try {
         if ($actual -ne (Format-KeyBytes $parameters.Q.$axis)) {
             throw 'This private key does not match src/license_pubkey.h. Use the original private key for existing builds.'
         }
+    }
+
+    if ($Action -eq 'check') {
+        'The issuer key matches this source folder.'
+        return
     }
 
     if ($interactive) {

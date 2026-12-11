@@ -366,7 +366,10 @@ void Optimizer::refreshPower()
     const auto prior = state.value(QStringLiteral("power/prior")).toString();
     const auto applied = state.value(QStringLiteral("power/applied")).toString();
     m_canRestore = !activeId.isEmpty() && activeId == applied && prior != applied && hasPlan(m_plans, prior);
-    if (hasPowerLock && !activeId.isEmpty() && !applied.isEmpty() && activeId != applied)
+    const QSettings maximumState(QStringLiteral("HKEY_CURRENT_USER\\Software\\Purvansh Gaming\\Adrenaline\\Maximum"),
+                                 QSettings::NativeFormat);
+    if (hasPowerLock && !activeId.isEmpty() && !applied.isEmpty() && activeId != applied
+        && !maximumState.contains(QStringLiteral("Snapshot")))
         state.remove(QStringLiteral("power"));
 #endif
     emit powerChanged();

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(PurvanshOptimizer VERSION 1.4.0 LANGUAGES CXX)
+project(PurvanshOptimizer VERSION 1.4.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent
 qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(PurvanshOptimizer WIN32
-    src/main.cpp src/maximum-playbook.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
+    src/main.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
     src/license.cpp src/license.h src/license_pubkey.h)
 set_target_properties(PurvanshOptimizer PROPERTIES OUTPUT_NAME "Adrenaline")
 set_source_files_properties(ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)

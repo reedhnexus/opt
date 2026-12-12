@@ -79,6 +79,7 @@ function Get-StoreApps([bool] $IncludeSize) {
         }
         @{
             id = $id
+            identity = $identity
             name = $name
             publisher = [string]$package.Publisher
             kind = $kind
@@ -116,7 +117,7 @@ function Get-DesktopApps {
                             $blocked = $item.GetValue('NoRemove') -eq 1 -or
                                 (-not $item.GetValue('UninstallString') -and -not $item.GetValue('QuietUninstallString'))
                             $msi = -not $blocked -and $hive -eq 'LocalMachine' -and
-                                $name -notin @('Adrenaline', 'Purvansh Optimizer') -and $item.GetValue('WindowsInstaller') -eq 1 -and
+                                $name -notin @('Phantom Optimiser', 'Adrenaline', 'Purvansh Optimizer') -and $item.GetValue('WindowsInstaller') -eq 1 -and
                                 $key -match '^\{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$'
                             $kind = 'Desktop'
                             $productCode = $null

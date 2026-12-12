@@ -12,6 +12,60 @@
 #include <windows.h>
 #endif
 
+namespace {
+const auto removalSetting = QStringLiteral("maximum/optionalStoreApps");
+
+const QVariantMap &maximumPlaybook()
+{
+    static const QVariantMap manifest = [] {
+        QFile file(QStringLiteral(":/playbooks/phantom-maximum.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            return QVariantMap{};
+        return QJsonDocument::fromJson(file.readAll()).toVariant().toMap();
+    }();
+    return manifest;
+}
+}
+
+QVariantList Optimizer::maximumStoreApps() const
+{
+    return maximumPlaybook().value(QStringLiteral("optionalStoreApps")).toList();
+}
+
+QStringList Optimizer::maximumRemovalSelection() const
+{
+    const auto saved = QSettings().value(removalSetting).toStringList();
+    QStringList selected;
+    for (const auto &app : maximumStoreApps()) {
+        const auto package = app.toMap().value(QStringLiteral("id")).toString();
+        if (!package.isEmpty() && saved.contains(package))
+            selected.append(package);
+    }
+    return selected;
+}
+
+void Optimizer::setMaximumAppRemoval(const QString &package, bool enabled)
+{
+    if (m_user.isEmpty() || !windows() || windowsBusy() || (enabled && !requireLicense()))
+        return;
+    auto selected = maximumRemovalSelection();
+    for (const auto &app : maximumStoreApps()) {
+        if (app.toMap().value(QStringLiteral("id")).toString() != package)
+            continue;
+        if (enabled && !selected.contains(package))
+            selected.append(package);
+        if (!enabled)
+            selected.removeAll(package);
+        QSettings settings;
+        settings.setValue(removalSetting, selected);
+        settings.sync();
+        if (settings.status() != QSettings::NoError)
+            setStatus(QStringLiteral("Windows could not save the app removal selection."));
+        emit maximumRemovalChanged();
+        return;
+    }
+}
+
 void Optimizer::refreshTuning()
 {
     runWindowsTask(QStringLiteral("state"));
@@ -99,7 +153,16 @@ void Optimizer::setMaximumProfile(bool enabled)
 {
     if (m_user.isEmpty() || !windows() || windowsBusy() || (enabled && !requireLicense()))
         return;
-    runWindowsTask(QStringLiteral("maximum"), {{QStringLiteral("enabled"), enabled}});
+    const auto &manifest = maximumPlaybook();
+    if (enabled && manifest.value(QStringLiteral("version")).toInt() != 1) {
+        setStatus(QStringLiteral("The bundled Maximum playbook could not be loaded."));
+        emit windowsChanged();
+        return;
+    }
+    runWindowsTask(QStringLiteral("maximum"),
+                   {{QStringLiteral("enabled"), enabled},
+                    {QStringLiteral("tweaks"), manifest.value(QStringLiteral("tweaks"))},
+                    {QStringLiteral("optionalRemovals"), enabled ? maximumRemovalSelection() : QStringList{}}});
 }
 
 void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &arguments)
@@ -119,7 +182,9 @@ void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &argu
     QFile script(QStringLiteral(":/src/windows-tuning.ps1"));
     QFile inventory(QStringLiteral(":/src/windows-apps.ps1"));
     QFile bootstrapFile(QStringLiteral(":/src/windows-task-bootstrap.ps1"));
-    const bool needsInventory = operation == QStringLiteral("apps") || operation == QStringLiteral("remove");
+    const bool needsInventory = operation == QStringLiteral("apps") || operation == QStringLiteral("remove")
+        || (operation == QStringLiteral("maximum")
+            && !arguments.value(QStringLiteral("optionalRemovals")).toStringList().isEmpty());
     wchar_t systemDirectory[MAX_PATH]{};
     const auto length = GetSystemDirectoryW(systemDirectory, MAX_PATH);
     if (!length || length >= MAX_PATH || !script.open(QIODevice::ReadOnly)
@@ -150,7 +215,7 @@ void Optimizer::runWindowsTask(const QString &operation, const QVariantMap &argu
     process->setProperty("operation", operation);
     m_windowsProcess = process;
     m_windowsMessage.clear();
-    if (operation == QStringLiteral("remove") || operation == QStringLiteral("apps"))
+    if (needsInventory && operation != QStringLiteral("apps"))
         m_debloatReport.clear();
     emit windowsChanged();
     connect(process, &QProcess::started, this, [process, payload] {

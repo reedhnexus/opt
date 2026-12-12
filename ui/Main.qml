@@ -12,10 +12,10 @@ ApplicationWindow {
     readonly property var sections: [
         { label: "Dashboard", icon: "overview", caption: "System usage, game sessions and performance profiles" },
         { label: "Power plans", icon: "power", caption: "Switch Windows power plans and restore your previous plan" },
-        { label: "Tweaks", icon: "tools", caption: "Apply Windows settings from Adrenaline" },
+        { label: "Tweaks", icon: "tools", caption: "Apply Windows settings from Phantom Optimiser" },
         { label: "Licence", icon: "key", caption: "Activate or manage your licence" },
         { label: "Debloat", icon: "disk", caption: "Review installed apps, storage and removal effects" },
-        { label: "Settings", icon: "settings", caption: "Personalize Adrenaline" },
+        { label: "Settings", icon: "settings", caption: "Personalize Phantom Optimiser" },
         { label: "Game Mode", icon: "game", caption: "Choose how Windows handles your gaming sessions" },
         { label: "Hardware", icon: "pulse", caption: "Track process and system usage while you play" }
     ]
@@ -26,7 +26,7 @@ ApplicationWindow {
     minimumHeight: 660
     visible: true
     color: Theme.bg0
-    title: "Adrenaline"
+    title: "Phantom Optimiser"
     background: GlassBackdrop {}
     palette.window: Theme.bg0
     palette.windowText: Theme.ink

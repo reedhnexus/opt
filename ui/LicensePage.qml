@@ -7,6 +7,7 @@ ColumnLayout {
     required property var backend
     property bool confirmRemove: false
     readonly property bool active: backend.licensed
+    readonly property bool paused: backend.licensePaused === true
     readonly property color tone: active ? Theme.mint : Theme.amber
 
     spacing: 16
@@ -61,7 +62,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
                 Text {
-                    text: page.active ? page.backend.licenseTier + " licence active" : "No active licence"
+                    text: page.active ? page.backend.licenseTier + " licence active" : (page.paused ? "Licence paused" : "No active licence")
                     color: Theme.ink
                     font.pixelSize: 28
                     font.weight: Font.DemiBold
@@ -77,7 +78,7 @@ ColumnLayout {
                 }
                 RowLayout {
                     spacing: 8
-                    Chip { text: page.active ? "Active" : "Locked"; tone: page.tone }
+                    Chip { text: page.active ? "Active" : (page.paused ? "Paused" : "Locked"); tone: page.tone }
                     Chip {
                         visible: page.active && page.backend.licenseDaysLeft >= 0
                                  && page.backend.licenseDaysLeft <= 14
@@ -92,7 +93,7 @@ ColumnLayout {
 
     // Details
     GlassPanel {
-        visible: page.active
+        visible: page.active || page.paused
         Layout.fillWidth: true
         implicitHeight: detailsColumn.implicitHeight + 36
         radius: 20
@@ -133,6 +134,63 @@ ColumnLayout {
         }
     }
 
+    GlassPanel {
+        Layout.fillWidth: true
+        implicitHeight: statusControls.implicitHeight + 24
+        RowLayout {
+            id: statusControls
+            anchors.fill: parent
+            anchors.margins: 12
+            Text {
+                Layout.fillWidth: true
+                text: "Import a signed Pause or Resume code from your licence issuer."
+                color: Theme.muted
+                wrapMode: Text.WordWrap
+            }
+            GlassButton {
+                text: "Licence status update"
+                onClicked: statusDialog.open()
+            }
+            GlassButton {
+                visible: page.active || page.paused
+                text: "Copy licence ID"
+                onClicked: page.backend.copyLicenseId()
+            }
+        }
+    }
+
+    Dialog {
+        id: statusDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(490, parent.width - 48)
+        title: "Licence status update"
+        standardButtons: Dialog.Close
+        onClosed: statusCode.clear()
+        contentItem: ColumnLayout {
+            spacing: 10
+            TextArea {
+                id: statusCode
+                Layout.fillWidth: true
+                Layout.preferredHeight: 90
+                placeholderText: "PVOPSTATUS1.…"
+                wrapMode: TextEdit.WrapAnywhere
+                color: Theme.ink
+                Accessible.name: "Licence status code"
+            }
+            GlassButton {
+                text: "Import status code"
+                primary: true
+                enabled: statusCode.text.trim().length > 0
+                onClicked: {
+                    page.backend.importLicenseStatus(statusCode.text)
+                    statusDialog.close()
+                }
+            }
+        }
+    }
+
     // Activation
     GlassPanel {
         visible: !page.active
@@ -147,7 +205,7 @@ ColumnLayout {
             Text { text: "Activate your licence"; color: Theme.ink; font.pixelSize: 18; font.weight: Font.DemiBold }
             Text {
                 Layout.fillWidth: true
-                text: "Paste the licence key you received for Adrenaline. Activation works offline."
+                text: "Paste the licence key you received for Phantom Optimiser. Activation works offline."
                 color: Theme.muted
                 font.pixelSize: 13
                 wrapMode: Text.WordWrap
@@ -246,7 +304,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: page.active
+        visible: page.active || page.paused
         Layout.topMargin: 2
         GlassButton {
             quiet: true

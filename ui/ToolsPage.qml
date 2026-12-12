@@ -16,6 +16,8 @@ ColumnLayout {
             confirmTweak.key = key
             confirmTweak.requestedState = checked
             confirmTweak.open()
+        } else if (key === "performancePower") {
+            backend.setPerformancePower(checked)
         } else {
             backend.setTuning(key, checked)
         }
@@ -50,8 +52,39 @@ ColumnLayout {
         }
     }
 
+    GlassPanel {
+        Layout.fillWidth: true
+        implicitHeight: removalControls.implicitHeight + 26
+        RowLayout {
+            id: removalControls
+            anchors.fill: parent
+            anchors.margins: 13
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Text { text: "Maximum app removal"; color: Theme.ink; font.pixelSize: 15; font.weight: Font.DemiBold }
+                Text {
+                    Layout.fillWidth: true
+                    text: "Maximum removes selected optional Store apps for this account. App data can be lost, and Balanced only restores performance settings."
+                    color: Theme.muted
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                }
+            }
+            GlassButton {
+                text: "Choose apps (" + page.backend.maximumRemovalSelection.length + ")"
+                enabled: page.backend.windows && !page.backend.windowsBusy && page.backend.licensed
+                onClicked: maximumAppsDialog.open()
+            }
+        }
+    }
+
     Repeater {
         model: [
+            { key: "performancePower", title: "Performance power plan", icon: "power", admin: false,
+              detail: "Select an installed Ultimate or High Performance plan. Turning this off restores the previous plan or selects Windows Balanced." },
+            { key: "gameMode", title: "Windows Game Mode", icon: "game", admin: false,
+              detail: "Enable Windows Game Mode for supported games." },
             { key: "telemetry", title: "Limit diagnostic data", icon: "shield", admin: true,
               detail: "Limit optional Windows telemetry. The minimum Windows requires depends on the edition." },
             { key: "background", title: "Reduce background activity", icon: "pulse", admin: true,
@@ -65,7 +98,7 @@ ColumnLayout {
             { key: "capture", title: "Disable background game capture", icon: "game", admin: false,
               detail: "Turn off Windows’ background clip recording. Manual capture remains available." },
             { key: "transparency", title: "Reduce Windows transparency", icon: "overview", admin: false,
-              detail: "Turn off transparency effects in supported Windows surfaces. Adrenaline’s theme stays independent." },
+              detail: "Turn off transparency effects in supported Windows surfaces. Phantom Optimiser’s theme stays independent." },
             { key: "suggestions", title: "Disable Windows tips", icon: "settings", admin: true,
               detail: "Set the Windows tips policy on supported editions." }
         ]
@@ -73,7 +106,8 @@ ColumnLayout {
         GlassPanel {
             id: card
             required property var modelData
-            readonly property var value: page.backend.tuning[modelData.key]
+            readonly property var value: modelData.key === "performancePower"
+                                         ? page.backend.performancePower : page.backend.tuning[modelData.key]
             readonly property bool active: value === true
             readonly property bool gpu: modelData.key === "gpu"
             readonly property bool blocked: modelData.key === "storage" && page.backend.tuning.storageManaged === true
@@ -140,6 +174,51 @@ ColumnLayout {
                         const desired = checked
                         checked = Qt.binding(() => card.active)
                         page.setTweak(card.modelData.key, desired)
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: maximumAppsDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(490, parent.width - 48)
+        modal: true
+        title: "Remove on Maximum"
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 9
+            Text {
+                Layout.fillWidth: true
+                text: "Checked apps are uninstalled next time you select Maximum, if they are installed and Windows allows their removal."
+                color: Theme.muted
+                wrapMode: Text.WordWrap
+            }
+            ScrollView {
+                id: maximumAppsScroll
+                Layout.fillWidth: true
+                Layout.preferredHeight: 320
+                contentWidth: availableWidth
+                rightPadding: 16
+                clip: true
+                ColumnLayout {
+                    width: maximumAppsScroll.availableWidth
+                    spacing: 2
+                    Repeater {
+                        model: page.backend.maximumStoreApps
+                        CheckBox {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.name
+                            checked: page.backend.maximumRemovalSelection.includes(modelData.id)
+                            onToggled: {
+                                const requested = checked
+                                checked = Qt.binding(() => page.backend.maximumRemovalSelection.includes(modelData.id))
+                                page.backend.setMaximumAppRemoval(modelData.id, requested)
+                            }
+                        }
                     }
                 }
             }

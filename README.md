@@ -1,12 +1,16 @@
-# Adrenaline 1.4.1
+# Phantom Optimiser 1.4.3
 
-Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. The rebrand retains the original local profile and preference storage. If you generated your own issuer key, use your existing `src/license_pubkey.h` when building Adrenaline so it accepts your existing licences.
+Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. The rebrand retains the original local profile and preference storage. If you generated your own issuer key, use your existing `src/license_pubkey.h` when building Phantom Optimiser so it accepts your existing licences.
 
 ## Game Mode and hardware monitor
 
-**Maximum performance** runs Adrenaline’s built-in profile when the slider reaches Maximum. It selects an installed Ultimate or High performance power plan if available, enables Windows Game Mode, and turns off background gameplay recording and Windows transparency. The profile saves the affected settings before changing them. Return the slider to **Balanced** to restore the saved values that Adrenaline still controls. Use **Apply Windows Balanced** to select the standard Windows Balanced power plan separately.
+**Maximum performance** runs Phantom Optimiser’s built-in profile when the slider reaches Maximum. It selects an installed Ultimate or High performance power plan if available, enables Windows Game Mode, and turns off background gameplay recording and Windows transparency. The profile saves the affected settings before changing them. Return the slider to **Balanced** to restore the saved values that Phantom Optimiser still controls. Use **Apply Windows Balanced** to select the standard Windows Balanced power plan separately.
 
-The built-in profile works directly with Windows and leaves security protections, Windows Update, applications, and recovery settings alone.
+The installer includes `playbooks/phantom-maximum.json`. The same manifest is embedded in the application and controls the automatic profile. In **Tweaks**, **Performance power plan**, **Windows Game Mode**, **Disable background game capture**, and **Reduce Windows transparency** can be used individually.
+
+Under **Tweaks → Maximum app removal**, select optional Store apps to uninstall when you next move the slider to Maximum. Selections are empty by default. The playbook checks each selected app against the bundled list and Windows’ package inventory. It targets the current Windows account and skips protected packages. Removal can delete local app data. Balanced restores performance settings only. Debloat shows the removal report.
+
+Phantom Optimiser’s optional app list includes desktop-user apps described in [Revision’s feature overview](https://www.revi.cc/docs/features). The bundled profile focuses on reversible performance settings and optional Store apps, with security, updates, recovery and system components outside its scope.
 
 To monitor a game, launch it, open **Hardware**, choose it, and select **Start tracking**. The picker recognizes supported game executables, including VALORANT, Roblox, Fortnite, Counter-Strike 2 and Minecraft for Windows. The latest session remains visible until you sign out or start another. CPU usage is normalized to logical processors and GPU usage shows the busiest engine exposed by Windows.
 
@@ -61,6 +65,19 @@ tools\keygen.cmd -Action init -KeyPath "C:\Private\new_license_private.pem"
 
 Create the private directory first and restrict access to it. `init` requires a new filename and updates `src\license_pubkey.h`. Rebuild after changing the public key. Previous licences and installers remain tied to the original key, so issue replacement licences for the new build. The optional `-Action public` updates the header from an existing private PEM without generating a new one.
 
+## Phantom Playbook wizard
+
+Open **Game Mode → Phantom Playbook** to review and apply Phantom Maximum. Applying the profile leaves your desktop wallpaper in place.
+
+- **Use Phantom wallpaper** immediately sets the bundled 2560 × 1440 Phantom image for the signed-in desktop user.
+- **Save current wallpaper** saves one wallpaper image as a PNG. Save it to an external drive before reinstalling Windows. The export does not include slideshows, Spotlight or different images on multiple monitors.
+- **Windows Personalization** opens the system page where you can set your favorite image again.
+- **Official Atlas setup** opens the Atlas installation guide. Atlas Manager handles its own Windows compatibility checks and security choices. After installation, you can open Phantom again to set the branded wallpaper or restore your saved image through Windows Personalization.
+
+## Pause and resume a licence
+
+On Windows, open `tools/Licensing-Center.cmd`, choose **Licence tools**, and enter the customer's **Licence ID**. Choose **Pause licence** or **Resume licence**. Give the customer the signed status code. They import it in **Licence → Licence status update** using Phantom Optimiser 1.4.3 or later. The new status applies on that PC immediately after import. Offline operation requires each PC to receive the update. The original expiry date continues to run. The latest imported status takes precedence over older codes.
+
 ## Build Windows x64 installers
 
 Commit the extracted project contents to the GitHub repository root on its default branch. Check that `.github/workflows/windows-installers.yml` is present beside `CMakeLists.txt`, `src` and `ui`. Run **Actions → Windows installers** and download the build artifact.
@@ -73,7 +90,7 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `Adrenaline-1.4.1-win-x64.exe` and `Adrenaline-1.4.1-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `PhantomOptimiser-1.4.3-win-x64.exe` and `PhantomOptimiser-1.4.3-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
 
 To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
 

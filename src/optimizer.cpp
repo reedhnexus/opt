@@ -52,6 +52,21 @@ QString licensePath()
         + QStringLiteral("/license.key");
 }
 
+QString licenseStatusKey(const QString &id)
+{
+    return QStringLiteral("license/status/") + id.toLower();
+}
+
+bool isLicensePaused(const QString &id)
+{
+    const auto code = QSettings().value(licenseStatusKey(id)).toString();
+    if (code.isEmpty())
+        return false;
+    const auto update = License::verifyStatusUpdate(code);
+    return update.valid && update.id == id.toLower() && update.paused;
+}
+
+
 QByteArray passwordHash(const QString &password, const QByteArray &salt)
 {
     return QPasswordDigestor::deriveKeyPbkdf2(
@@ -462,7 +477,7 @@ void Optimizer::restorePlan()
 
 QString Optimizer::licenseExpiry() const
 {
-    if (!m_licensed)
+    if (m_licenseId.isEmpty())
         return {};
     if (m_licenseExpiresAt <= 0)
         return QStringLiteral("Never (lifetime)");
@@ -481,6 +496,7 @@ int Optimizer::licenseDaysLeft() const
 void Optimizer::clearLicense(const QString &message)
 {
     m_licensed = false;
+    m_licensePaused = false;
     m_licenseHolder.clear();
     m_licenseTier.clear();
     m_licenseId.clear();
@@ -521,14 +537,15 @@ bool Optimizer::applyLicenseToken(const QString &token, bool persist)
 
     if (now > lastSeen)
         state.setValue(QStringLiteral("license/lastSeen"), now);
-    m_licensed = true;
+    m_licensePaused = isLicensePaused(info.id);
+    m_licensed = !m_licensePaused;
     m_licenseHolder = info.holder;
     m_licenseTier = info.tier;
     m_licenseId = info.id;
     m_licenseExpiresAt = info.expiresAt;
-    m_licenseMessage.clear();
+    m_licenseMessage = m_licensePaused ? QStringLiteral("This licence is paused.") : QString{};
     emit licenseChanged();
-    return true;
+    return m_licensed;
 }
 
 void Optimizer::loadLicense()
@@ -545,10 +562,19 @@ void Optimizer::loadLicense()
 
 void Optimizer::checkLicenseExpiry()
 {
-    if (m_licensed && m_licenseExpiresAt > 0
-        && QDateTime::currentSecsSinceEpoch() >= m_licenseExpiresAt) {
+    if (m_licenseId.isEmpty())
+        return;
+    if (m_licenseExpiresAt > 0 && QDateTime::currentSecsSinceEpoch() >= m_licenseExpiresAt) {
         clearLicense(QStringLiteral("Your licence has expired."));
         setStatus(QStringLiteral("Your licence has expired. Optimization is locked."));
+        return;
+    }
+    const bool paused = isLicensePaused(m_licenseId);
+    if (paused != m_licensePaused) {
+        m_licensePaused = paused;
+        m_licensed = !paused;
+        m_licenseMessage = paused ? QStringLiteral("This licence is paused.") : QString{};
+        emit licenseChanged();
     }
 }
 
@@ -557,7 +583,8 @@ bool Optimizer::requireLicense()
     checkLicenseExpiry();
     if (m_licensed)
         return true;
-    setStatus(QStringLiteral("A licence is required to optimize. Activate one on the Licence page."));
+    setStatus(m_licensePaused ? QStringLiteral("This licence is paused.")
+                              : QStringLiteral("A licence is required to optimize. Activate one on the Licence page."));
     return false;
 }
 
@@ -565,6 +592,53 @@ void Optimizer::activateLicense(const QString &key)
 {
     if (applyLicenseToken(key, true))
         setStatus(QStringLiteral("Licence activated. Optimization unlocked."));
+}
+
+bool Optimizer::importLicenseStatus(const QString &code)
+{
+    const auto update = License::verifyStatusUpdate(code);
+    if (!update.valid) {
+        setStatus(update.error);
+        return false;
+    }
+    if (!QDir().mkpath(QFileInfo(licensePath()).absolutePath())) {
+        setStatus(QStringLiteral("Could not open the local licence folder."));
+        return false;
+    }
+    QLockFile lock(licensePath() + QStringLiteral(".status.lock"));
+    if (!lock.tryLock(250)) {
+        setStatus(QStringLiteral("Licence status is busy. Try again."));
+        return false;
+    }
+
+    QSettings state;
+    state.sync();
+    const auto key = licenseStatusKey(update.id);
+    const auto stored = License::verifyStatusUpdate(state.value(key).toString());
+    if (stored.valid && stored.id == update.id && update.sequence <= stored.sequence) {
+        setStatus(QStringLiteral("This licence status update has already been applied or is outdated."));
+        return false;
+    }
+    state.setValue(key, code.simplified().remove(QLatin1Char(' ')));
+    state.sync();
+    if (state.status() != QSettings::NoError) {
+        setStatus(QStringLiteral("Could not save the licence status update."));
+        return false;
+    }
+    if (update.id == m_licenseId.toLower())
+        checkLicenseExpiry();
+    setStatus(update.paused ? QStringLiteral("Pause saved for this licence ID.")
+                            : QStringLiteral("Resume saved for this licence ID."));
+    return true;
+}
+
+void Optimizer::copyLicenseId()
+{
+    if (!m_licenseId.isEmpty()) {
+        if (auto *clipboard = QGuiApplication::clipboard())
+            clipboard->setText(m_licenseId);
+        setStatus(QStringLiteral("Licence ID copied."));
+    }
 }
 
 void Optimizer::removeLicense()
@@ -579,6 +653,25 @@ void Optimizer::copyMachineId()
     if (auto *clipboard = QGuiApplication::clipboard())
         clipboard->setText(m_machineId);
     setStatus(QStringLiteral("Machine ID copied."));
+}
+
+bool Optimizer::performancePower() const
+{
+    return m_activePlanId == QStringLiteral("{e9a42b02-d5df-448d-aa00-03f14749eb61}")
+        || m_activePlanId == QStringLiteral("{8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c}");
+}
+
+void Optimizer::setPerformancePower(bool enabled)
+{
+    if (m_user.isEmpty() || !windows() || windowsBusy() || !requireLicense())
+        return;
+    refreshPower();
+    if (enabled)
+        optimizeNow();
+    else if (canRestore())
+        restorePlan();
+    else
+        applyPlan(QStringLiteral("{381b4222-f694-41f0-9685-ff5bb260df2e}"));
 }
 
 void Optimizer::optimizeNow()

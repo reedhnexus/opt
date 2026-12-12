@@ -67,9 +67,9 @@ function Get-ActivePowerPlan {
 
 function Get-MaximumSettings {
     @(
-        @{ Id = 'GameMode'; Path = $gameMode; Name = 'AutoGameModeEnabled'; Value = 1 },
-        @{ Id = 'Capture'; Path = $capture; Name = 'HistoricalCaptureEnabled'; Value = 0 },
-        @{ Id = 'Transparency'; Path = $personalize; Name = 'EnableTransparency'; Value = 0 }
+        @{ Id = 'GameMode'; Tweak = 'gameMode'; Path = $gameMode; Name = 'AutoGameModeEnabled'; Value = 1 },
+        @{ Id = 'Capture'; Tweak = 'capture'; Path = $capture; Name = 'HistoricalCaptureEnabled'; Value = 0 },
+        @{ Id = 'Transparency'; Tweak = 'transparency'; Path = $personalize; Name = 'EnableTransparency'; Value = 0 }
     )
 }
 
@@ -77,10 +77,10 @@ function Restore-Maximum($Snapshot) {
     if ($Snapshot.Version -ne 1 -or $null -eq $Snapshot.Previous) {
         throw 'The Maximum settings backup is invalid.'
     }
-    $settings = @(Get-MaximumSettings)
+    $settings = @(Get-MaximumSettings | Where-Object { $null -ne $Snapshot.Previous.PSObject.Properties[$_.Id] })
     foreach ($setting in $settings) {
         $saved = $Snapshot.Previous.PSObject.Properties[$setting.Id]
-        if ($null -eq $saved -or ($null -ne $saved.Value -and $saved.Value -notin @(0, 1))) {
+        if ($null -ne $saved.Value -and $saved.Value -notin @(0, 1)) {
             throw 'The Maximum settings backup is invalid.'
         }
     }
@@ -102,14 +102,14 @@ function Restore-Maximum($Snapshot) {
     Remove-Value $maximumState 'Snapshot'
 }
 
-function Set-MaximumProfile([bool] $Enabled) {
+function Set-MaximumProfile([bool] $Enabled, [string[]] $Tweaks) {
     # Serialize this profile across app windows and keep an undo point across restarts.
     $mutex = [Threading.Mutex]::new($false, 'Local\AdrenalineMaximumProfile')
     $locked = $false
     try {
         try { $locked = $mutex.WaitOne(0) }
         catch [Threading.AbandonedMutexException] { $locked = $true }
-        if (-not $locked) { throw 'Another Adrenaline window is changing Maximum performance.' }
+        if (-not $locked) { throw 'Another Phantom Optimiser window is changing Maximum performance.' }
         $saved = Read-Value $maximumState 'Snapshot'
         if (-not $Enabled) {
             if ($saved) { Restore-Maximum (ConvertFrom-Json -InputObject $saved) }
@@ -117,13 +117,17 @@ function Set-MaximumProfile([bool] $Enabled) {
         }
         if ($saved) { return }
 
-        $plans = @(Find-PowerPlanIds (Invoke-PowerCfg '/list'))
-        $target = @('e9a42b02-d5df-448d-aa00-03f14749eb61', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') |
-            Where-Object { $_ -in $plans } | Select-Object -First 1
-        $active = Get-ActivePowerPlan
-        if ($target -eq $active) { $target = $null }
+        $target = $null
+        $active = $null
+        if ($Tweaks -contains 'performancePower') {
+            $plans = @(Find-PowerPlanIds (Invoke-PowerCfg '/list'))
+            $target = @('e9a42b02-d5df-448d-aa00-03f14749eb61', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') |
+                Where-Object { $_ -in $plans } | Select-Object -First 1
+            $active = Get-ActivePowerPlan
+            if ($target -eq $active) { $target = $null }
+        }
 
-        $settings = @(Get-MaximumSettings)
+        $settings = @(Get-MaximumSettings | Where-Object { $_.Tweak -in $Tweaks })
         $previous = @{}
         foreach ($setting in $settings) {
             $old = Read-Value $setting.Path $setting.Name
@@ -156,6 +160,26 @@ function Set-MaximumProfile([bool] $Enabled) {
     }
 }
 
+function Invoke-MaximumAppRemovals([string[]] $Selected) {
+    $installed = @(Get-StoreApps $false)
+    $removed = 0
+    $failures = @()
+    foreach ($app in $installed) {
+        if (-not $app.removable -or $app.identity -notin $Selected) { continue }
+        try {
+            Remove-AppxPackage -Package $app.id | Out-Null
+            ++$removed
+        } catch {
+            $failures += ('{0}: {1}' -f $app.identity, $_.Exception.Message)
+        }
+    }
+    $result.report = "Maximum removed $removed optional app packages from this Windows account."
+    if ($failures.Count) {
+        $result.report += "`n" + ($failures -join "`n")
+        $result.error = 'Windows could not remove some selected apps. See the removal report in Debloat.'
+    }
+}
+
 function Get-State {
     $gpuValue = if ($request.exe) { [string](Read-Value $graphics $request.exe) } else { "" }
     $storagePolicy = Read-Value "$policy\StorageSense" "AllowStorageSenseGlobal"
@@ -181,7 +205,10 @@ function Get-State {
 $result = @{}
 try {
     if ($request.operation -eq 'maximum') {
-        Set-MaximumProfile ([bool]$request.enabled)
+        Set-MaximumProfile ([bool]$request.enabled) $request.tweaks
+        if ($request.enabled -and $request.optionalRemovals.Count -gt 0) {
+            Invoke-MaximumAppRemovals $request.optionalRemovals
+        }
     }
     if ($request.operation -eq 'set') {
         if ($request.id -in @('telemetry', 'background', 'hypervisor', 'suggestions') -and -not $elevated) {

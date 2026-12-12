@@ -46,7 +46,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Text { Layout.fillWidth: true; text: "Performance profile"; color: Theme.ink; font.pixelSize: 22; font.weight: Font.Bold }
                 Chip {
-                    text: profile.value === 1 ? "Adrenaline Maximum" : "Balanced"
+                    text: profile.value === 1 ? "Phantom Maximum" : "Balanced"
                     tone: profile.value === 1 ? Theme.amber : Theme.cyan
                 }
             }
@@ -123,7 +123,7 @@ ColumnLayout {
             Text {
                 Layout.fillWidth: true
                 text: profile.value === 0 ? "Moving back from Maximum restores your previous Windows settings."
-                    : "Uses the fastest installed power plan where available, enables Game Mode, and disables background game recording and Windows transparency."
+                    : "Runs the bundled playbook. Preset tweaks and optional app removal are available in Tweaks."
                 color: Theme.muted
                 wrapMode: Text.WordWrap
             }
@@ -172,4 +172,17 @@ ColumnLayout {
             }
         }
     }
+    GlassButton {
+        text: "Phantom Playbook"
+        onClicked: phantomWizard.open()
+    }
+
+    PhantomPlaybookWizard {
+        id: phantomWizard
+        backend: page.backend
+        canApplyProfile: page.backend.windows && page.backend.licensed
+                         && !page.backend.windowsBusy && page.profileReady && !page.maximumActive
+        onApplyRequested: page.backend.setMaximumProfile(true)
+    }
+
 }

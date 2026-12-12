@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSysInfo>
 
 #ifdef Q_OS_WIN
@@ -70,6 +71,48 @@ QString normalizedCode(QString code)
 
 namespace License {
 
+StatusUpdate verifyStatusUpdate(const QString &raw)
+{
+    StatusUpdate result;
+    if (raw.size() > maxTokenLength) {
+        result.error = QStringLiteral("The licence status code is too long.");
+        return result;
+    }
+    const auto token = raw.simplified().remove(QLatin1Char(' '));
+#ifndef Q_OS_WIN
+    Q_UNUSED(token);
+    result.error = QStringLiteral("Licence status verification requires Windows.");
+#else
+    const auto parts = token.split(QLatin1Char('.'));
+    if (parts.size() != 3 || parts[0] != QLatin1String("PVOPSTATUS1")) {
+        result.error = QStringLiteral("Paste a signed Phantom Optimiser licence status code.");
+        return result;
+    }
+    QByteArray payload, signature;
+    if (!decodeBase64Url(parts[1].toLatin1(), payload)
+        || !decodeBase64Url(parts[2].toLatin1(), signature)
+        || !verifySignature((parts[0] + QLatin1Char('.') + parts[1]).toLatin1(), signature)) {
+        result.error = QStringLiteral("The licence status signature is invalid for this build.");
+        return result;
+    }
+    const auto claims = QJsonDocument::fromJson(payload).object();
+    const auto id = claims.value(QStringLiteral("id")).toString().toLower();
+    const auto sequence = claims.value(QStringLiteral("seq")).toInteger();
+    const auto paused = claims.value(QStringLiteral("paused"));
+    static const QRegularExpression idPattern(QStringLiteral("\\A[0-9a-f]{32}\\z"));
+    if (claims.value(QStringLiteral("v")).toInt() != 1 || !idPattern.match(id).hasMatch()
+        || sequence <= 0 || !paused.isBool()) {
+        result.error = QStringLiteral("The licence status code has invalid details.");
+        return result;
+    }
+    result.valid = true;
+    result.id = id;
+    result.sequence = sequence;
+    result.paused = paused.toBool();
+#endif
+    return result;
+}
+
 QString machineCode()
 {
     QByteArray id = QSysInfo::machineUniqueId();
@@ -102,7 +145,7 @@ Info verify(const QString &raw, qint64 nowSecs)
 #else
     const auto parts = token.split(QLatin1Char('.'));
     if (parts.size() != 3 || parts.at(0) != QLatin1String("PVOP1")) {
-        info.error = QStringLiteral("This is not a Adrenaline licence key.");
+        info.error = QStringLiteral("This is not a Phantom Optimiser licence key.");
         return info;
     }
 

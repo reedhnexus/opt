@@ -1,11 +1,12 @@
 #Requires -Version 7.4
 [CmdletBinding()]
 param(
-    [ValidateSet('issue', 'init', 'public', 'check')]
+    [ValidateSet('issue', 'init', 'public', 'check', 'pause', 'resume')]
     [string] $Action,
     [string] $KeyPath,
     [string] $Name,
     [string] $Machine,
+    [string] $LicenceId,
     [string] $Tier = 'Pro',
     [ValidateRange(0, 36500)]
     [int] $Days,
@@ -31,6 +32,15 @@ $KeyPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPa
 
 function ConvertTo-Base64Url([byte[]] $Bytes) {
     [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function New-SignedToken($Signer, [string]$Prefix, $Claims) {
+    $payload = ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes(($Claims | ConvertTo-Json -Compress)))
+    $message = "$Prefix.$payload"
+    $signature = $Signer.SignData([Text.Encoding]::ASCII.GetBytes($message),
+        [Security.Cryptography.HashAlgorithmName]::SHA256,
+        [Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)
+    return "$message.$(ConvertTo-Base64Url $signature)"
 }
 
 function Format-KeyBytes([byte[]] $Bytes) {
@@ -89,6 +99,19 @@ try {
         return
     }
 
+    if ($Action -in @('pause', 'resume')) {
+        $id = ([string]$LicenceId -replace '-', '').Trim().ToLowerInvariant()
+        if ($id -notmatch '^[0-9a-f]{32}$') { throw 'Enter the Licence ID from Phantom Optimiser.' }
+        $status = [ordered]@{
+            v = 1
+            id = $id
+            seq = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            paused = ($Action -eq 'pause')
+        }
+        New-SignedToken $signer 'PVOPSTATUS1' $status
+        return
+    }
+
     if ($interactive) {
         $Name = Read-Host 'Customer name'
         $Validity = Read-Host 'Validity (e.g. 1m, 7d, 1mon, 1y, or L for lifetime)'
@@ -140,12 +163,7 @@ try {
 
     $claims = [ordered]@{ v = 1; id = [guid]::NewGuid().ToString('N'); name = $Name; tier = $Tier; exp = $expiry }
     if ($Machine) { $claims['machine'] = $Machine }
-    $payload = ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes(($claims | ConvertTo-Json -Compress)))
-    $message = "PVOP1.$payload"
-    $signature = $signer.SignData([Text.Encoding]::ASCII.GetBytes($message),
-        [Security.Cryptography.HashAlgorithmName]::SHA256,
-        [Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)
-    $licence = "$message.$(ConvertTo-Base64Url $signature)"
+    $licence = New-SignedToken $signer 'PVOP1' $claims
     if ($interactive) {
         $expiryLabel = if ($expiry -eq 0) { 'Lifetime' } else {
             [DateTimeOffset]::FromUnixTimeSeconds($expiry).ToString(
@@ -154,7 +172,10 @@ try {
         $customerMessage = @"
 Hi $Name,
 
-Thanks for choosing Adrenaline! Here is your $Tier licence.
+Thanks for choosing Phantom Optimiser! Here is your $Tier licence.
+
+Licence ID
+$($claims.id)
 
 Licence key
 $licence
@@ -162,9 +183,9 @@ $licence
 Expiry
 $expiryLabel
 
-Open Adrenaline, go to Licence, paste your key, and select Activate licence.
+Open Phantom Optimiser, go to Licence, paste your key, and select Activate licence.
 
-Adrenaline
+Phantom Optimiser
 "@
         try {
             Set-Clipboard -Value $customerMessage -ErrorAction Stop

@@ -7,7 +7,7 @@ function Get-IssuerPath {
     $path = $env:PVOP_PRIVATE_KEY
     if (-not $path) { $path = Join-Path $env:LOCALAPPDATA 'PurvanshOptimizer/issuer.pem' }
     if (-not (Test-Path -LiteralPath $publicHeader -PathType Leaf)) {
-        throw 'Put this tools folder inside your extracted Adrenaline source beside the src folder.'
+        throw 'Put this tools folder inside your extracted Phantom Optimiser source beside the src folder.'
     }
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw 'Existing issuer.pem was not found. Check the saved location or set PVOP_PRIVATE_KEY.'
@@ -26,7 +26,10 @@ function New-CustomerMessage([string]$Token) {
     @"
 Hi $($claims.name),
 
-Thanks for choosing Adrenaline! Here is your $($claims.tier) licence.
+Thanks for choosing Phantom Optimiser! Here is your $($claims.tier) licence.
+
+Licence ID
+$($claims.id)
 
 Licence key
 $Token
@@ -34,19 +37,19 @@ $Token
 Expiry
 $expiry
 
-Open Adrenaline, go to Licence, paste your key, and select Activate licence.
+Open Phantom Optimiser, go to Licence, paste your key, and select Activate licence.
 
-Adrenaline
+Phantom Optimiser
 "@
 }
 
-if (-not $IsWindows) { throw 'The Adrenaline Licensing Center requires Windows.' }
+if (-not $IsWindows) { throw 'The Phantom Optimiser Licensing Center requires Windows.' }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 
 $form = [Windows.Forms.Form]::new()
-$form.Text = 'Adrenaline Licensing Center'
+$form.Text = 'Phantom Optimiser Licensing Center'
 $form.ClientSize = [Drawing.Size]::new(664, 600)
 $form.MinimumSize = [Drawing.Size]::new(680, 640)
 $form.StartPosition = [Windows.Forms.FormStartPosition]::CenterScreen
@@ -79,7 +82,7 @@ function Add-TextBox($X, $Y, $Width) {
     return $box
 }
 
-$title = Add-Label 'Adrenaline Licensing Center' 24 19 600 44
+$title = Add-Label 'Phantom Optimiser Licensing Center' 24 19 600 44
 $title.Font = [Drawing.Font]::new('Segoe UI', 20, [Drawing.FontStyle]::Bold)
 $null = Add-Label 'Issue licences with your existing issuer key.' 26 65 604
 $null = Add-Label 'Customer name' 26 105 292
@@ -97,6 +100,7 @@ $generate.FlatStyle = [Windows.Forms.FlatStyle]::Flat
 $form.AcceptButton = $generate
 $check = Add-Button 'Check issuer' 180 194 132
 $sync = Add-Button 'Sync public header' 322 194 153
+$tools = Add-Button 'Licence tools' 485 194 151
 
 $null = Add-Label 'Customer message' 26 250 607
 $message = Add-TextBox 26 279 610
@@ -169,6 +173,57 @@ $copyToken.Add_Click({
         [Windows.Forms.Clipboard]::SetText($state.Token)
         $status.Text = 'Licence key copied.'
     } catch { $status.Text = 'Clipboard unavailable. Copy the PVOP1 key from the message.' }
+})
+
+$tools.Add_Click({
+    try { $issuerPath = Get-IssuerPath }
+    catch { $status.Text = $_.Exception.Message; return }
+    $dialog = [Windows.Forms.Form]::new()
+    $dialog.Text = 'Licence tools'
+    $dialog.ClientSize = [Drawing.Size]::new(490, 305)
+    $dialog.StartPosition = 'CenterParent'
+    $dialog.Font = $form.Font
+    $dialog.FormBorderStyle = 'FixedDialog'
+    $dialog.MaximizeBox = $false
+    $dialog.MinimizeBox = $false
+    $label = [Windows.Forms.Label]::new()
+    $label.Text = 'Licence ID'
+    $label.SetBounds(16, 14, 450, 23)
+    $idBox = [Windows.Forms.TextBox]::new()
+    $idBox.SetBounds(16, 38, 455, 26)
+    $out = [Windows.Forms.TextBox]::new()
+    $out.Multiline = $true
+    $out.ReadOnly = $true
+    $out.SetBounds(16, 116, 455, 100)
+    $hint = [Windows.Forms.Label]::new()
+    $hint.SetBounds(16, 224, 455, 68)
+    $hint.Text = 'The customer imports the generated code under Licence > Licence status update.'
+    $dialog.Controls.AddRange(@($label, $idBox, $out, $hint))
+
+    $updateStatus = {
+        param([string]$Action)
+        $out.Clear()
+        try {
+            $code = & $issuerTool -Action $Action -KeyPath $issuerPath -LicenceId $idBox.Text
+            $out.Text = $code
+            try {
+                [Windows.Forms.Clipboard]::SetText($code)
+                $hint.Text = 'Code copied. Ask the customer to import it from their Licence page.'
+            } catch { $hint.Text = 'Code generated. Copy it from the box above.' }
+        } catch { $hint.Text = $_.Exception.Message }
+    }.GetNewClosure()
+
+    $pauseButton = [Windows.Forms.Button]::new()
+    $pauseButton.Text = 'Pause licence'
+    $pauseButton.SetBounds(16, 72, 142, 35)
+    $pauseButton.Add_Click({ & $updateStatus 'pause' }.GetNewClosure())
+    $resumeButton = [Windows.Forms.Button]::new()
+    $resumeButton.Text = 'Resume licence'
+    $resumeButton.SetBounds(168, 72, 144, 35)
+    $resumeButton.Add_Click({ & $updateStatus 'resume' }.GetNewClosure())
+    $dialog.Controls.AddRange(@($pauseButton, $resumeButton))
+    [void]$dialog.ShowDialog($form)
+    $dialog.Dispose()
 })
 
 [void]$form.ShowDialog()

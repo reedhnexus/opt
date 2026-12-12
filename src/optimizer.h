@@ -32,6 +32,7 @@ class Optimizer final : public QObject
     Q_PROPERTY(bool licensed READ licensed NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseHolder READ licenseHolder NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseTier READ licenseTier NOTIFY licenseChanged)
+    Q_PROPERTY(bool licensePaused READ licensePaused NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseId READ licenseId NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseExpiry READ licenseExpiry NOTIFY licenseChanged)
     Q_PROPERTY(int licenseDaysLeft READ licenseDaysLeft NOTIFY licenseChanged)
@@ -43,6 +44,9 @@ class Optimizer final : public QObject
     Q_PROPERTY(QString windowsMessage READ windowsMessage NOTIFY windowsChanged)
     Q_PROPERTY(QString graphicsTarget READ graphicsTarget NOTIFY windowsChanged)
     Q_PROPERTY(QString debloatReport READ debloatReport NOTIFY windowsChanged)
+    Q_PROPERTY(QVariantList maximumStoreApps READ maximumStoreApps CONSTANT)
+    Q_PROPERTY(QStringList maximumRemovalSelection READ maximumRemovalSelection NOTIFY maximumRemovalChanged)
+    Q_PROPERTY(bool performancePower READ performancePower NOTIFY powerChanged)
     Q_PROPERTY(QVariantMap hardware READ hardware NOTIFY metricsChanged)
     Q_PROPERTY(QVariantList gameWindows READ gameWindows NOTIFY gameWindowsChanged)
 
@@ -65,6 +69,7 @@ public:
     bool canRestore() const { return m_canRestore; }
     QString status() const { return m_status; }
     bool licensed() const { return m_licensed; }
+    bool licensePaused() const { return m_licensePaused; }
     QString licenseHolder() const { return m_licenseHolder; }
     QString licenseTier() const { return m_licenseTier; }
     QString licenseId() const { return m_licenseId; }
@@ -80,6 +85,8 @@ public:
     Q_INVOKABLE void restorePlan();
     Q_INVOKABLE void optimizeNow();
     Q_INVOKABLE void activateLicense(const QString &key);
+    Q_INVOKABLE bool importLicenseStatus(const QString &code);
+    Q_INVOKABLE void copyLicenseId();
     Q_INVOKABLE void removeLicense();
     Q_INVOKABLE void copyMachineId();
     bool windowsBusy() const { return m_windowsProcess != nullptr; }
@@ -96,6 +103,14 @@ public:
     Q_INVOKABLE void removeApps(const QStringList &packages);
     Q_INVOKABLE void applyBalanced();
     Q_INVOKABLE void setMaximumProfile(bool enabled);
+    Q_INVOKABLE QString applyPhantomWallpaper();
+    Q_INVOKABLE QString saveCurrentWallpaper(const QUrl &destination);
+    Q_INVOKABLE bool openWallpaperSettings();
+    Q_INVOKABLE void setMaximumAppRemoval(const QString &package, bool enabled);
+    Q_INVOKABLE void setPerformancePower(bool enabled);
+    QVariantList maximumStoreApps() const;
+    QStringList maximumRemovalSelection() const;
+    bool performancePower() const;
     Q_INVOKABLE void openInstalledApps();
     Q_INVOKABLE void refreshGameWindows();
     Q_INVOKABLE void startGameMonitor(quint32 pid);
@@ -110,6 +125,7 @@ signals:
     void statusChanged();
     void licenseChanged();
     void windowsChanged();
+    void maximumRemovalChanged();
     void gameWindowsChanged();
 
 private:
@@ -144,6 +160,7 @@ private:
     QString m_machineId;
     qint64 m_licenseExpiresAt = 0;
     bool m_licensed = false;
+    bool m_licensePaused = false;
     QString m_activePlan;
     QString m_activePlanId;
     QVariantList m_plans;

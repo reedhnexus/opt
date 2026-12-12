@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(PurvanshOptimizer VERSION 1.4.1 LANGUAGES CXX)
+project(PurvanshOptimizer VERSION 1.4.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,14 +9,14 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(PurvanshOptimizer WIN32
     src/main.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
-    src/license.cpp src/license.h src/license_pubkey.h)
-set_target_properties(PurvanshOptimizer PROPERTIES OUTPUT_NAME "Adrenaline")
+    src/license.cpp src/license.h src/license_pubkey.h src/desktop-wallpaper.cpp)
+set_target_properties(PurvanshOptimizer PROPERTIES OUTPUT_NAME "PhantomOptimiser")
 set_source_files_properties(ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(PurvanshOptimizer
     URI Purvansh.Optimizer
     QML_FILES
         ui/Theme.qml ui/Main.qml
-        ui/GlassBackdrop.qml ui/PerformanceGraphic.qml ui/GamePage.qml ui/HardwarePage.qml
+        ui/GlassBackdrop.qml ui/PerformanceGraphic.qml ui/GamePage.qml ui/HardwarePage.qml ui/PhantomPlaybookWizard.qml
         ui/UsageBar.qml ui/SessionStats.qml
         ui/Icon.qml ui/Glow.qml ui/Brand.qml
         ui/GlassPanel.qml ui/GlassButton.qml ui/NavButton.qml ui/Field.qml
@@ -26,7 +26,8 @@ qt_add_qml_module(PurvanshOptimizer
         ui/ToolsPage.qml ui/LicensePage.qml ui/DebloatPage.qml ui/SettingsPage.qml
     RESOURCES ui/shaders/liquid-lens.frag.qsb
 )
-qt_add_resources(PurvanshOptimizer "windows_tuning" PREFIX "/" FILES src/windows-tuning.ps1 src/windows-apps.ps1 src/windows-task-bootstrap.ps1)
+qt_add_resources(PurvanshOptimizer "windows_tuning" PREFIX "/" FILES src/windows-tuning.ps1 src/windows-apps.ps1 src/windows-task-bootstrap.ps1 playbooks/phantom-maximum.json)
+qt_add_resources(PurvanshOptimizer "wallpaper" PREFIX "/" FILES ui/wallpaper/phantom.jpg)
 target_link_libraries(PurvanshOptimizer PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent
 )
@@ -35,7 +36,7 @@ if(WIN32)
     target_sources(PurvanshOptimizer PRIVATE src/app.rc)
     target_include_directories(PurvanshOptimizer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_definitions(PurvanshOptimizer PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(PurvanshOptimizer PRIVATE PowrProf bcrypt pdh)
+    target_link_libraries(PurvanshOptimizer PRIVATE PowrProf bcrypt pdh advapi32 user32)
     set(presentmon "${CMAKE_CURRENT_SOURCE_DIR}/third-party/presentmon/PresentMon.exe")
     file(SHA256 "${presentmon}" presentmon_sha256)
     if(NOT presentmon_sha256 STREQUAL "364e5d98d4d134bd54dd25c22ed2ca2f4883f8bc3ed6502bee0c151e3436d30c")
@@ -55,6 +56,7 @@ endif()
 
 include(GNUInstallDirs)
 install(TARGETS PurvanshOptimizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES playbooks/phantom-maximum.json DESTINATION "${CMAKE_INSTALL_DATADIR}/PhantomOptimiser/playbooks")
 if(WIN32)
     install(FILES "${presentmon}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
     install(FILES third-party/presentmon/LICENSE.txt DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME PresentMon-LICENSE.txt)
@@ -63,11 +65,11 @@ if(WIN32)
     )
     install(SCRIPT "${deploy_qt}")
     set(CPACK_GENERATOR "NSIS;WIX")
-    set(CPACK_PACKAGE_NAME "Adrenaline")
+    set(CPACK_PACKAGE_NAME "Phantom Optimiser")
     set(CPACK_PACKAGE_VENDOR "Purvansh Gaming")
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Adrenaline")
-    set(CPACK_PACKAGE_FILE_NAME "Adrenaline-${PROJECT_VERSION}-win-x64")
-    set(CPACK_PACKAGE_EXECUTABLES "Adrenaline;Adrenaline")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Phantom Optimiser")
+    set(CPACK_PACKAGE_FILE_NAME "PhantomOptimiser-${PROJECT_VERSION}-win-x64")
+    set(CPACK_PACKAGE_EXECUTABLES "PhantomOptimiser;Phantom Optimiser")
     set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
     set(CPACK_NSIS_EXECUTABLES_DIRECTORY "${CMAKE_INSTALL_BINDIR}")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico")

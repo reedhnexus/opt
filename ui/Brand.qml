@@ -10,7 +10,7 @@ RowLayout {
         color: Theme.action
         Text {
             anchors.centerIn: parent
-            text: "A"
+            text: "P"
             color: Theme.actionText
             font.pixelSize: 21
             font.weight: Font.Bold
@@ -18,7 +18,7 @@ RowLayout {
     }
     ColumnLayout {
         spacing: 0
-        Text { text: "Adrenaline"; color: Theme.ink; font.pixelSize: 16; font.weight: Font.DemiBold }
-        Text { text: "Optimizer"; color: Theme.muted; font.pixelSize: 12 }
+        Text { text: "Phantom"; color: Theme.ink; font.pixelSize: 16; font.weight: Font.DemiBold }
+        Text { text: "Optimiser"; color: Theme.muted; font.pixelSize: 12 }
     }
 }

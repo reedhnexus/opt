@@ -84,9 +84,7 @@ public:
     Q_INVOKABLE void applyPlan(const QString &id);
     Q_INVOKABLE void restorePlan();
     Q_INVOKABLE void optimizeNow();
-    Q_INVOKABLE void activateLicense(const QString &key);
-    Q_INVOKABLE bool importLicenseStatus(const QString &code);
-    Q_INVOKABLE void copyLicenseId();
+    Q_INVOKABLE QString submitLicenseCode(const QString &text);
     Q_INVOKABLE void removeLicense();
     Q_INVOKABLE void copyMachineId();
     bool windowsBusy() const { return m_windowsProcess != nullptr; }
@@ -111,7 +109,6 @@ public:
     QVariantList maximumStoreApps() const;
     QStringList maximumRemovalSelection() const;
     bool performancePower() const;
-    Q_INVOKABLE void openInstalledApps();
     Q_INVOKABLE void refreshGameWindows();
     Q_INVOKABLE void startGameMonitor(quint32 pid);
     Q_INVOKABLE void stopGameMonitor();
@@ -142,6 +139,7 @@ private:
     QString m_debloatReport;
     bool requireLicense();
     bool applyLicenseToken(const QString &token, bool persist);
+    bool importLicenseStatus(const QString &code);
     void loadLicense();
     void clearLicense(const QString &message);
     void checkLicenseExpiry();

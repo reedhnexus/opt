@@ -31,7 +31,7 @@ int main(int argc, char **argv)
     // Retain the existing Qt settings and licence storage paths after the rebrand.
     app.setApplicationName(QStringLiteral("Purvansh Optimizer"));
     app.setApplicationDisplayName(QStringLiteral("Phantom Optimiser"));
-    app.setApplicationVersion(QStringLiteral("1.4.3"));
+    app.setApplicationVersion(QStringLiteral("1.4.4"));
     QFont font;
     font.setFamilies({QStringLiteral("Segoe UI Variable Display"), QStringLiteral("Segoe UI"),
                       QStringLiteral("Inter"), QStringLiteral("Noto Sans")});

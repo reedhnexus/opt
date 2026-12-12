@@ -1,12 +1,14 @@
 #Requires -Version 7.4
 [CmdletBinding()]
 param(
-    [ValidateSet('issue', 'init', 'public', 'check', 'pause', 'resume')]
+    [ValidateSet('issue', 'init', 'public', 'check', 'pause', 'resume', 'list', 'import')]
     [string] $Action,
     [string] $KeyPath,
     [string] $Name,
     [string] $Machine,
     [string] $LicenceId,
+    [string] $LicenceText,
+    [switch] $Paused,
     [string] $Tier = 'Pro',
     [ValidateRange(0, 36500)]
     [int] $Days,
@@ -15,6 +17,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'licence-registry.ps1')
 $header = Join-Path $PSScriptRoot '../src/license_pubkey.h'
 $interactive = -not $Action
 if ($interactive) { $Action = 'issue' }
@@ -61,6 +64,7 @@ inline constexpr unsigned char kLicensePublicKeyY[32] = { $y };
 }
 
 $signer = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+$registry = $null
 try {
     if ($Action -eq 'init') {
         # CreateNew guards against replacing a private key, including concurrent invocations.
@@ -99,22 +103,42 @@ try {
         return
     }
 
-    if ($Action -in @('pause', 'resume')) {
-        $id = ([string]$LicenceId -replace '-', '').Trim().ToLowerInvariant()
-        if ($id -notmatch '^[0-9a-f]{32}$') { throw 'Enter the Licence ID from Phantom Optimiser.' }
-        $status = [ordered]@{
-            v = 1
-            id = $id
-            seq = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-            paused = ($Action -eq 'pause')
-        }
-        New-SignedToken $signer 'PVOPSTATUS1' $status
-        return
-    }
-
     if ($interactive) {
         $Name = Read-Host 'Customer name'
         $Validity = Read-Host 'Validity (e.g. 1m, 7d, 1mon, 1y, or L for lifetime)'
+    }
+    $registry = Open-LicenceRegistry $signer
+    if ($Action -eq 'list') {
+        $customer = ([string]$Name).Trim()
+        if (-not $customer) { throw 'Enter the customer name.' }
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $registry.Records.Values | Where-Object {
+            $_.name -eq $customer -and ($_.exp -eq 0 -or $_.exp -gt $now) -and
+                [bool]$_.paused -eq [bool]$Paused
+        } | Sort-Object -Property { $_.exp }, { $_.id }
+        return
+    }
+    if ($Action -eq 'import') {
+        $claims = Get-SignedLicenceClaims $signer $LicenceText
+        Add-IssuedLicence $registry $claims
+        return $claims.name
+    }
+    if ($Action -in @('pause', 'resume')) {
+        $id = ([string]$LicenceId -replace '-', '').Trim().ToLowerInvariant()
+        if ($id -notmatch '^[0-9a-f]{32}$') { throw 'Enter a valid Licence ID.' }
+        $record = $registry.Records[$id]
+        if ($record -and $record.exp -gt 0 -and $record.exp -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {
+            throw 'This licence has expired.'
+        }
+        $sequence = [Math]::Max([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(), [long]$record.seq + 1)
+        $status = [ordered]@{ v = 1; id = $id; seq = $sequence; paused = ($Action -eq 'pause') }
+        $code = New-SignedToken $signer 'PVOPSTATUS1' $status
+        if ($record) {
+            $record.paused = $status.paused
+            $record.seq = $sequence
+            Save-LicenceRegistry $registry
+        }
+        return $code
     }
     if ($Name) { $Name = $Name.Trim() }
     $Tier = $Tier.Trim()
@@ -164,6 +188,9 @@ try {
     $claims = [ordered]@{ v = 1; id = [guid]::NewGuid().ToString('N'); name = $Name; tier = $Tier; exp = $expiry }
     if ($Machine) { $claims['machine'] = $Machine }
     $licence = New-SignedToken $signer 'PVOP1' $claims
+    Add-IssuedLicence $registry $claims
+    $registry.Lock.Dispose()
+    $registry = $null
     if ($interactive) {
         $expiryLabel = if ($expiry -eq 0) { 'Lifetime' } else {
             [DateTimeOffset]::FromUnixTimeSeconds($expiry).ToString(
@@ -183,7 +210,7 @@ $licence
 Expiry
 $expiryLabel
 
-Open Phantom Optimiser, go to Licence, paste your key, and select Activate licence.
+Open Phantom Optimiser, go to Licence, choose Enter licence code, and paste your key.
 
 Phantom Optimiser
 "@
@@ -199,5 +226,6 @@ Phantom Optimiser
         $licence
     }
 } finally {
+    if ($registry) { $registry.Lock.Dispose() }
     $signer.Dispose()
 }

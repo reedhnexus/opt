@@ -12,8 +12,7 @@ ColumnLayout {
     readonly property var filtered: {
         const query = search.text.trim().toLowerCase()
         return backend.installedApps.filter(app =>
-            (!removableOnly.checked || app.removable)
-            && (!query || (app.name + " " + app.publisher + " " + app.kind).toLowerCase().includes(query)))
+            !query || (app.name + " " + app.publisher + " " + app.kind).toLowerCase().includes(query))
     }
     spacing: 10
 
@@ -48,11 +47,6 @@ ColumnLayout {
             Accessible.name: "Search installed apps"
             onTextChanged: page.pageNumber = 0
         }
-        CheckBox {
-            id: removableOnly
-            text: "In-app removal only"
-            onToggled: page.pageNumber = 0
-        }
         GlassButton {
             text: "Refresh"
             enabled: page.backend.windows && !page.backend.windowsBusy
@@ -62,17 +56,25 @@ ColumnLayout {
             }
         }
         GlassButton {
-            text: "Review (" + page.selection.length + ")"
+            text: "Uninstall (" + page.selection.length + ")"
             primary: true
             enabled: page.backend.licensed && page.selection.length > 0 && !page.backend.windowsBusy
             onClicked: removal.open()
         }
     }
+    BusyIndicator {
+        Layout.alignment: Qt.AlignHCenter
+        visible: page.backend.windowsBusy
+        running: visible
+        implicitWidth: 26
+        implicitHeight: 26
+        Accessible.name: "Working on installed apps"
+    }
     Text {
         Layout.fillWidth: true
+        visible: !page.backend.windowsBusy
         text: !page.backend.windows ? "App inventory requires Windows."
-              : page.backend.windowsBusy ? "Reading installed apps and estimating package sizes…"
-              : page.filtered.length + " apps shown · Sizes are estimates of installed content"
+              : page.filtered.length + " apps shown · Estimated installed sizes"
         color: Theme.muted
     }
     Text {
@@ -100,18 +102,10 @@ ColumnLayout {
                 spacing: 12
                 CheckBox {
                     Layout.preferredWidth: 27
-                    visible: row.modelData.removable
                     checked: page.selection.includes(row.modelData.id)
-                    enabled: !page.backend.windowsBusy && page.backend.licensed
+                    enabled: row.modelData.removable && !page.backend.windowsBusy && page.backend.licensed
                     Accessible.name: "Select " + row.modelData.name
                     onToggled: page.setSelected(row.modelData.id, checked)
-                }
-                Icon {
-                    visible: !row.modelData.removable
-                    Layout.preferredWidth: 25
-                    Layout.preferredHeight: 20
-                    color: Theme.muted
-                    name: row.modelData.desktopAction ? "disk" : "lock"
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -139,13 +133,7 @@ ColumnLayout {
                     Text { text: row.modelData.kind; color: Theme.cyan; font.pixelSize: 12 }
                     Text { text: page.formattedSize(row.modelData.bytes); color: Theme.muted; font.pixelSize: 12 }
                 }
-                GlassButton {
-                    visible: row.modelData.desktopAction === true
-                    enabled: !page.backend.windowsBusy
-                    implicitHeight: 34
-                    text: "Windows uninstall"
-                    onClicked: page.backend.openInstalledApps()
-                }
+
             }
         }
     }
@@ -173,10 +161,10 @@ ColumnLayout {
         anchors.centerIn: parent
         width: 460
         modal: true
-        title: "Remove selected apps?"
+        title: "Uninstall selected apps?"
         footer: DialogButtonBox {
             Button { text: "Cancel"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-            Button { text: "Remove apps"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { text: "Uninstall apps"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
         onAccepted: {
             page.backend.removeApps(page.selection)

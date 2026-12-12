@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $issuerTool = Join-Path $PSScriptRoot 'keygen.ps1'
 $publicHeader = Join-Path $PSScriptRoot '../src/license_pubkey.h'
+. (Join-Path $PSScriptRoot 'licence-registry.ps1')
 
 function Get-IssuerPath {
     $path = $env:PVOP_PRIVATE_KEY
@@ -19,10 +20,7 @@ function New-CustomerMessage([string]$Token) {
     $payload = $Token.Split('.')[1].Replace('-', '+').Replace('_', '/')
     $payload = $payload.PadRight($payload.Length + (4 - $payload.Length % 4) % 4, '=')
     $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
-    $expiry = if ($claims.exp -eq 0) { 'Lifetime' } else {
-        [DateTimeOffset]::FromUnixTimeSeconds($claims.exp).ToString(
-            "yyyy-MM-dd HH:mm:ss 'UTC'", [Globalization.CultureInfo]::InvariantCulture)
-    }
+    $expiry = Get-LicenceExpiryLabel $claims.exp
     @"
 Hi $($claims.name),
 
@@ -37,7 +35,7 @@ $Token
 Expiry
 $expiry
 
-Open Phantom Optimiser, go to Licence, paste your key, and select Activate licence.
+Open Phantom Optimiser, go to Licence, choose Enter licence code, and paste your key.
 
 Phantom Optimiser
 "@
@@ -180,48 +178,101 @@ $tools.Add_Click({
     catch { $status.Text = $_.Exception.Message; return }
     $dialog = [Windows.Forms.Form]::new()
     $dialog.Text = 'Licence tools'
-    $dialog.ClientSize = [Drawing.Size]::new(490, 305)
+    $dialog.ClientSize = [Drawing.Size]::new(610, 424)
     $dialog.StartPosition = 'CenterParent'
     $dialog.Font = $form.Font
     $dialog.FormBorderStyle = 'FixedDialog'
     $dialog.MaximizeBox = $false
     $dialog.MinimizeBox = $false
     $label = [Windows.Forms.Label]::new()
-    $label.Text = 'Licence ID'
-    $label.SetBounds(16, 14, 450, 23)
-    $idBox = [Windows.Forms.TextBox]::new()
-    $idBox.SetBounds(16, 38, 455, 26)
+    $label.Text = 'Customer name'
+    $label.SetBounds(16, 13, 340, 23)
+    $customer = [Windows.Forms.TextBox]::new()
+    $customer.SetBounds(16, 38, 352, 26)
+    $customer.MaxLength = 64
+    $find = [Windows.Forms.Button]::new()
+    $find.Text = 'Find licences'
+    $find.SetBounds(376, 34, 120, 33)
+    $dialog.AcceptButton = $find
+    $showPaused = [Windows.Forms.CheckBox]::new()
+    $showPaused.SetBounds(16, 72, 155, 25)
+    $showPaused.Text = 'Show paused'
+    $import = [Windows.Forms.Button]::new()
+    $import.Text = 'Import copied key'
+    $import.SetBounds(448, 68, 145, 31)
+
+    $licenceList = [Windows.Forms.ListView]::new()
+    $licenceList.SetBounds(16, 104, 577, 141)
+    $licenceList.View = 'Details'
+    $licenceList.FullRowSelect = $true
+    $licenceList.MultiSelect = $false
+    $licenceList.HideSelection = $false
+    [void]$licenceList.Columns.Add('Plan', 95)
+    [void]$licenceList.Columns.Add('Expires', 186)
+    [void]$licenceList.Columns.Add('Licence ID', 290)
+    $update = [Windows.Forms.Button]::new()
+    $update.Text = 'Pause licence'
+    $update.SetBounds(16, 254, 145, 35)
+    $update.Enabled = $false
     $out = [Windows.Forms.TextBox]::new()
     $out.Multiline = $true
     $out.ReadOnly = $true
-    $out.SetBounds(16, 116, 455, 100)
+    $out.SetBounds(16, 298, 577, 69)
     $hint = [Windows.Forms.Label]::new()
-    $hint.SetBounds(16, 224, 455, 68)
-    $hint.Text = 'The customer imports the generated code under Licence > Licence status update.'
-    $dialog.Controls.AddRange(@($label, $idBox, $out, $hint))
+    $hint.SetBounds(16, 376, 577, 39)
+    $hint.Text = 'Search by the name used when issuing the licence.'
+    $dialog.Controls.AddRange(@($label, $customer, $find, $showPaused, $import, $licenceList, $update, $out, $hint))
 
-    $updateStatus = {
-        param([string]$Action)
-        $out.Clear()
+    $expiryLabel = ${function:Get-LicenceExpiryLabel}
+    $refresh = {
+        $licenceList.Items.Clear()
         try {
-            $code = & $issuerTool -Action $Action -KeyPath $issuerPath -LicenceId $idBox.Text
-            $out.Text = $code
-            try {
-                [Windows.Forms.Clipboard]::SetText($code)
-                $hint.Text = 'Code copied. Ask the customer to import it from their Licence page.'
-            } catch { $hint.Text = 'Code generated. Copy it from the box above.' }
+            $records = @(& $issuerTool -Action list -KeyPath $issuerPath -Name $customer.Text -Paused:$showPaused.Checked)
+            foreach ($record in $records) {
+                $row = [Windows.Forms.ListViewItem]::new([string]$record.tier)
+                [void]$row.SubItems.Add((& $expiryLabel $record.exp))
+                [void]$row.SubItems.Add([string]$record.id)
+                $row.Tag = $record
+                [void]$licenceList.Items.Add($row)
+            }
+            $hint.Text = if ($records.Count) { 'Select a licence from the results.' }
+                else { 'No matching licences found. Use Import copied key for licences issued before this version.' }
         } catch { $hint.Text = $_.Exception.Message }
     }.GetNewClosure()
-
-    $pauseButton = [Windows.Forms.Button]::new()
-    $pauseButton.Text = 'Pause licence'
-    $pauseButton.SetBounds(16, 72, 142, 35)
-    $pauseButton.Add_Click({ & $updateStatus 'pause' }.GetNewClosure())
-    $resumeButton = [Windows.Forms.Button]::new()
-    $resumeButton.Text = 'Resume licence'
-    $resumeButton.SetBounds(168, 72, 144, 35)
-    $resumeButton.Add_Click({ & $updateStatus 'resume' }.GetNewClosure())
-    $dialog.Controls.AddRange(@($pauseButton, $resumeButton))
+    $find.Add_Click({ & $refresh }.GetNewClosure())
+    $customer.Add_TextChanged({
+        $licenceList.Items.Clear()
+        $hint.Text = 'Select Find licences to search this name.'
+    }.GetNewClosure())
+    $licenceList.Add_SelectedIndexChanged({
+        $update.Enabled = $licenceList.SelectedItems.Count -eq 1
+    }.GetNewClosure())
+    $showPaused.Add_CheckedChanged({
+        $update.Text = if ($showPaused.Checked) { 'Resume licence' } else { 'Pause licence' }
+        $licenceList.Items.Clear()
+        if ($customer.Text.Trim()) { & $refresh }
+    }.GetNewClosure())
+    $import.Add_Click({
+        try {
+            $customer.Text = & $issuerTool -Action import -KeyPath $issuerPath -LicenceText ([Windows.Forms.Clipboard]::GetText())
+            & $refresh
+        } catch { $hint.Text = $_.Exception.Message }
+    }.GetNewClosure())
+    $update.Add_Click({
+        if ($licenceList.SelectedItems.Count -ne 1) { return }
+        $record = $licenceList.SelectedItems[0].Tag
+        $action = if ($showPaused.Checked) { 'resume' } else { 'pause' }
+        $out.Clear()
+        try {
+            $code = & $issuerTool -Action $action -KeyPath $issuerPath -LicenceId $record.id
+            $out.Text = $code
+            & $refresh
+            try {
+                [Windows.Forms.Clipboard]::SetText($code)
+                $hint.Text = 'Code copied. The customer can paste it in Licence > Enter licence code.'
+            } catch { $hint.Text = 'Code generated. Copy it from the box above.' }
+        } catch { $hint.Text = $_.Exception.Message }
+    }.GetNewClosure())
     [void]$dialog.ShowDialog($form)
     $dialog.Dispose()
 })

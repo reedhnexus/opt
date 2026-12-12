@@ -1,6 +1,5 @@
 #include "optimizer.h"
 
-#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -123,13 +122,6 @@ void Optimizer::removeApps(const QStringList &packages)
         return;
     }
     runWindowsTask(QStringLiteral("remove"), {{QStringLiteral("packages"), selected}});
-}
-
-void Optimizer::openInstalledApps()
-{
-    if (!m_user.isEmpty() && windows()
-        && !QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:appsfeatures"))))
-        setStatus(QStringLiteral("Windows could not open Installed Apps."));
 }
 
 void Optimizer::applyBalanced()

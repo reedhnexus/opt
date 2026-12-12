@@ -129,6 +129,8 @@ function Get-DesktopApps {
                             } elseif ($msi) {
                                 $kind = 'Desktop MSI'
                                 $productCode = $key
+                            } else {
+                                $effect = 'This desktop app has no supported in-app uninstall method.'
                             }
                             if (($size -is [int] -or $size -is [long]) -and $size -gt 0) {
                                 $bytes = [long]$size * 1024
@@ -143,7 +145,6 @@ function Get-DesktopApps {
                                 effect = $effect
                                 removable = $msi
                                 productCode = $productCode
-                                desktopAction = (-not $blocked -and -not $msi)
                             }
                         } finally { $item.Dispose() }
                     }

@@ -15,6 +15,7 @@
 #include <QLockFile>
 #include <QPasswordDigestor>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
@@ -588,10 +589,30 @@ bool Optimizer::requireLicense()
     return false;
 }
 
-void Optimizer::activateLicense(const QString &key)
+QString Optimizer::submitLicenseCode(const QString &text)
 {
-    if (applyLicenseToken(key, true))
-        setStatus(QStringLiteral("Licence activated. Optimization unlocked."));
+    if (text.size() > 16384)
+        return QStringLiteral("Paste one complete licence code.");
+
+    static const QRegularExpression codePattern(
+        QStringLiteral(R"((?<![\w.-])(?:PVOP1|PVOPSTATUS1)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![\w.-]))"));
+    QString code = text.simplified().remove(QLatin1Char(' '));
+    const auto compactMatch = codePattern.match(code);
+    if (!compactMatch.hasMatch() || compactMatch.capturedLength() != code.size()) {
+        auto matches = codePattern.globalMatch(text);
+        if (!matches.hasNext())
+            return QStringLiteral("Paste one complete licence code.");
+        code = matches.next().captured();
+        if (matches.hasNext())
+            return QStringLiteral("Paste one complete licence code.");
+    }
+
+    if (code.startsWith(QLatin1String("PVOPSTATUS1.")))
+        return importLicenseStatus(code) ? QString{} : m_status;
+    if (!applyLicenseToken(code, true))
+        return m_licenseMessage;
+    setStatus(QStringLiteral("Licence activated. Optimization unlocked."));
+    return {};
 }
 
 bool Optimizer::importLicenseStatus(const QString &code)
@@ -630,15 +651,6 @@ bool Optimizer::importLicenseStatus(const QString &code)
     setStatus(update.paused ? QStringLiteral("Pause saved for this licence ID.")
                             : QStringLiteral("Resume saved for this licence ID."));
     return true;
-}
-
-void Optimizer::copyLicenseId()
-{
-    if (!m_licenseId.isEmpty()) {
-        if (auto *clipboard = QGuiApplication::clipboard())
-            clipboard->setText(m_licenseId);
-        setStatus(QStringLiteral("Licence ID copied."));
-    }
 }
 
 void Optimizer::removeLicense()

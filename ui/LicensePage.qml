@@ -12,14 +12,6 @@ ColumnLayout {
 
     spacing: 16
 
-    Connections {
-        target: page.backend
-        function onLicenseChanged() {
-            if (page.backend.licensed)
-                keyArea.text = ""
-            page.confirmRemove = false
-        }
-    }
     Timer { id: confirmTimer; interval: 3500; onTriggered: page.confirmRemove = false }
 
     // Status header
@@ -134,137 +126,63 @@ ColumnLayout {
         }
     }
 
-    GlassPanel {
-        Layout.fillWidth: true
-        implicitHeight: statusControls.implicitHeight + 24
-        RowLayout {
-            id: statusControls
-            anchors.fill: parent
-            anchors.margins: 12
-            Text {
-                Layout.fillWidth: true
-                text: "Import a signed Pause or Resume code from your licence issuer."
-                color: Theme.muted
-                wrapMode: Text.WordWrap
-            }
-            GlassButton {
-                text: "Licence status update"
-                onClicked: statusDialog.open()
-            }
-            GlassButton {
-                visible: page.active || page.paused
-                text: "Copy licence ID"
-                onClicked: page.backend.copyLicenseId()
-            }
-        }
+    GlassButton {
+        primary: !page.active
+        iconName: "key"
+        text: "Enter licence code"
+        onClicked: codeDialog.open()
     }
 
     Dialog {
-        id: statusDialog
+        id: codeDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
+        width: Math.min(460, parent.width - 48)
         modal: true
-        width: Math.min(490, parent.width - 48)
-        title: "Licence status update"
-        standardButtons: Dialog.Close
-        onClosed: statusCode.clear()
+        title: "Enter licence code"
+        property string errorMessage: ""
+        onClosed: {
+            keyArea.clear()
+            errorMessage = ""
+        }
         contentItem: ColumnLayout {
             spacing: 10
-            TextArea {
-                id: statusCode
-                Layout.fillWidth: true
-                Layout.preferredHeight: 90
-                placeholderText: "PVOPSTATUS1.…"
-                wrapMode: TextEdit.WrapAnywhere
-                color: Theme.ink
-                Accessible.name: "Licence status code"
-            }
-            GlassButton {
-                text: "Import status code"
-                primary: true
-                enabled: statusCode.text.trim().length > 0
-                onClicked: {
-                    page.backend.importLicenseStatus(statusCode.text)
-                    statusDialog.close()
-                }
-            }
-        }
-    }
-
-    // Activation
-    GlassPanel {
-        visible: !page.active
-        Layout.fillWidth: true
-        implicitHeight: activateColumn.implicitHeight + 40
-        radius: 20
-        ColumnLayout {
-            id: activateColumn
-            anchors.fill: parent
-            anchors.margins: 20
-            spacing: 12
-            Text { text: "Activate your licence"; color: Theme.ink; font.pixelSize: 18; font.weight: Font.DemiBold }
-            Text {
-                Layout.fillWidth: true
-                text: "Paste the licence key you received for Phantom Optimiser. Activation works offline."
-                color: Theme.muted
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
-            }
             ScrollView {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 104
+                Layout.preferredHeight: 82
                 clip: true
-                background: Rectangle {
-                    radius: 12
-                    color: keyArea.activeFocus ? Theme.panelTop : Theme.bg1
-                    border.width: keyArea.activeFocus ? 2 : 1
-                    border.color: keyArea.activeFocus ? Theme.cyan : Theme.stroke
-                }
                 TextArea {
                     id: keyArea
-                    padding: 14
+                    placeholderText: "Paste the code from your licence issuer"
+                    Accessible.name: "Licence code"
                     wrapMode: TextEdit.WrapAnywhere
                     color: Theme.ink
-                    placeholderText: "PVOP1.…"
-                    placeholderTextColor: Theme.dim
-                    selectionColor: Theme.action
-                    selectedTextColor: Theme.actionText
-                    font.family: "Consolas"
-                    font.pixelSize: 13
-                    background: null
-                    Accessible.name: "Licence key"
-                }
-            }
-            RowLayout {
-                spacing: 10
-                GlassButton {
-                    primary: true
-                    iconName: "key"
-                    text: "Activate licence"
-                    implicitWidth: 190
-                    enabled: keyArea.text.trim().length > 0
-                    onClicked: page.backend.activateLicense(keyArea.text)
-                }
-                GlassButton {
-                    iconName: "paste"
-                    text: "Paste"
-                    onClicked: { keyArea.forceActiveFocus(); keyArea.paste() }
-                }
-                GlassButton {
-                    quiet: true
-                    text: "Clear"
-                    visible: keyArea.text.length > 0
-                    onClicked: keyArea.clear()
+                    onTextChanged: codeDialog.errorMessage = ""
                 }
             }
             Text {
                 Layout.fillWidth: true
                 visible: text.length > 0
-                text: page.backend.licenseMessage
-                color: Theme.rose
-                font.pixelSize: 13
+                text: codeDialog.errorMessage
                 wrapMode: Text.WordWrap
-                Accessible.role: Accessible.StaticText
+                textFormat: Text.PlainText
+                color: Theme.rose
+            }
+            RowLayout {
+                GlassButton {
+                    primary: true
+                    text: "Apply code"
+                    enabled: keyArea.text.trim().length > 0
+                    onClicked: {
+                        const error = page.backend.submitLicenseCode(keyArea.text)
+                        keyArea.clear()
+                        if (error.length === 0)
+                            codeDialog.close()
+                        else
+                            codeDialog.errorMessage = error
+                    }
+                }
+                GlassButton { text: "Close"; onClicked: codeDialog.close() }
             }
         }
     }

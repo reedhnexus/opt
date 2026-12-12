@@ -7,6 +7,9 @@ Dialog {
     id: wizard
     required property var backend
     required property bool canApplyProfile
+    required property string profileUnavailableReason
+    property string compatibilityMessage: ""
+    readonly property bool setupAvailable: atlasSetup && compatibilityMessage.length === 0
     signal applyRequested()
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -23,6 +26,7 @@ Dialog {
 
     function openFor(prepareAtlas) {
         atlasSetup = prepareAtlas
+        compatibilityMessage = prepareAtlas ? backend.phantomManagerCompatibility() : ""
         showManagerRetry = false
         linkMessage = ""
         wallpaperMessage = ""
@@ -33,10 +37,21 @@ Dialog {
     Connections {
         target: wizard.backend
         ignoreUnknownSignals: true
-        function onManagerDownloadFinished(success) {
-            wizard.linkMessage = success ? "Phantom Manager is ready. Select Open Phantom Manager."
-                                         : "Could not download or verify Atlas Manager. Check your connection and try again."
-            wizard.showManagerRetry = !success
+        function onManagerDownloadFinished(error) {
+            wizard.linkMessage = error || "Phantom Manager is ready. Select Open setup."
+            wizard.showManagerRetry = error.length > 0
+        }
+    }
+
+    Dialogs.FileDialog {
+        id: managerImport
+        title: "Import verified setup download"
+        fileMode: Dialogs.FileDialog.OpenFile
+        nameFilters: ["Windows applications (*.exe)"]
+        onAccepted: {
+            const error = wizard.backend.importPhantomManager(selectedFile)
+            wizard.linkMessage = error || "Phantom Manager is ready. Select Open setup."
+            wizard.showManagerRetry = error.length > 0
         }
     }
 
@@ -86,8 +101,15 @@ Dialog {
             }
 
             Text {
+                visible: !wizard.atlasSetup && !wizard.canApplyProfile
+                Layout.fillWidth: true
+                text: wizard.profileUnavailableReason
+                color: Theme.muted
+                wrapMode: Text.WordWrap
+            }
+            Text {
                 visible: wizard.atlasSetup
-                text: "Atlas OS setup"
+                text: wizard.setupAvailable ? "Atlas OS setup" : "Windows edition check"
                 color: Theme.ink
                 font.pixelSize: 22
                 font.weight: Font.DemiBold
@@ -95,12 +117,15 @@ Dialog {
             Text {
                 visible: wizard.atlasSetup
                 Layout.fillWidth: true
-                text: "Open the official Atlas Manager to check compatibility, answer its setup questions, and review Windows security changes before confirming. After confirmation, Atlas Manager can continue in the background and may restart your PC."
+                text: wizard.setupAvailable
+                    ? "The official Atlas setup handles Windows compatibility and asks whether to keep Microsoft Defender. Review its setup choices before confirming."
+                    : wizard.compatibilityMessage
                 color: Theme.muted
                 wrapMode: Text.WordWrap
             }
 
             Text {
+                visible: !wizard.atlasSetup || wizard.setupAvailable
                 Layout.topMargin: 8
                 text: "Desktop wallpaper"
                 color: Theme.ink
@@ -109,6 +134,7 @@ Dialog {
             }
             Text {
                 Layout.fillWidth: true
+                visible: !wizard.atlasSetup || wizard.setupAvailable
                 text: wizard.atlasSetup
                     ? "After setup, return to Phantom to use its wallpaper or restore your saved image in Windows Personalization."
                     : "Your wallpaper stays as it is by default. You can switch to Phantom or save a copy of the current image."
@@ -136,6 +162,7 @@ Dialog {
                 }
                 GlassButton {
                     text: "Save current wallpaper"
+                    visible: !wizard.atlasSetup || wizard.setupAvailable
                     enabled: wizard.backend.windows
                     onClicked: wallpaperBackup.open()
                 }
@@ -169,24 +196,50 @@ Dialog {
                 Layout.fillWidth: true
                 spacing: 6
                 GlassButton {
-                    visible: wizard.atlasSetup
-                    text: "Open Phantom Manager"
+                    visible: wizard.setupAvailable
+                    text: "Open setup"
                     primary: true
                     enabled: wizard.backend.windows && !wizard.backend.managerDownloading
                     onClicked: {
-                        if (wizard.backend.openPhantomManager()) {
+                        const error = wizard.backend.openPhantomManager()
+                        if (error.length === 0) {
                             wizard.close()
                         } else {
-                            wizard.linkMessage = "The verified Atlas Manager download is unavailable. Try the download again."
+                            wizard.linkMessage = error
                             wizard.showManagerRetry = true
                         }
                     }
                 }
                 GlassButton {
-                    visible: wizard.atlasSetup && wizard.showManagerRetry
+                    visible: wizard.setupAvailable && wizard.showManagerRetry
                     text: wizard.backend.managerDownloading ? "Downloading…" : "Retry download"
                     enabled: !wizard.backend.managerDownloading
-                    onClicked: wizard.backend.startPhantomManagerDownload()
+                    onClicked: {
+                        wizard.linkMessage = ""
+                        wizard.backend.startPhantomManagerDownload()
+                    }
+                }
+                GlassButton {
+                    visible: wizard.setupAvailable && wizard.showManagerRetry && !wizard.backend.managerDownloading
+                    text: "Download in browser"
+                    onClicked: {
+                        if (!wizard.backend.openPhantomManagerDownload())
+                            wizard.linkMessage = "Could not open the official download in your browser."
+                    }
+                }
+                GlassButton {
+                    visible: wizard.setupAvailable && wizard.showManagerRetry && !wizard.backend.managerDownloading
+                    text: "Use downloaded file"
+                    onClicked: managerImport.open()
+                }
+                GlassButton {
+                    visible: wizard.atlasSetup && !wizard.setupAvailable && wizard.backend.windows
+                    text: "Windows Activation settings"
+                    primary: true
+                    onClicked: {
+                        if (!wizard.backend.openWindowsActivation())
+                            wizard.linkMessage = "Open Settings → System → Activation to check your edition."
+                    }
                 }
                 GlassButton {
                     text: "Close"

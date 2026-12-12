@@ -190,6 +190,11 @@ ColumnLayout {
         backend: page.backend
         canApplyProfile: page.backend.windows && page.backend.licensed
                          && !page.backend.windowsBusy && page.profileReady && !page.maximumActive
+        profileUnavailableReason: !page.backend.windows ? "The performance profile requires Windows."
+            : !page.backend.licensed ? "An active Phantom licence is required."
+            : page.backend.windowsBusy ? "Windows settings are being checked."
+            : !page.profileReady ? "The current profile could not be read. Reopen Game Mode to retry."
+            : page.maximumActive ? "Phantom Maximum is already active." : ""
         onApplyRequested: page.backend.setMaximumProfile(true)
     }
 

@@ -1,7 +1,7 @@
 #pragma once
 
 namespace PhantomManager {
-bool prepare();
+enum DownloadResult { Ready, Busy, WriteError, NetworkError, IntegrityError };
+DownloadResult prepare();
 bool removeDownloaded();
-bool openInstaller();
 }

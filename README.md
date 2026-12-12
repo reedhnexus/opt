@@ -1,4 +1,4 @@
-# Phantom Optimiser 1.4.6
+# Phantom Optimiser 1.4.7
 
 Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. The rebrand retains the original local profile and preference storage. If you generated your own issuer key, use your existing `src/license_pubkey.h` when building Phantom Optimiser so it accepts your existing licences.
 
@@ -75,9 +75,9 @@ Open **Game Mode → Phantom Playbook** to review and apply Phantom Maximum. App
 
 ## Phantom Manager
 
-The Windows EXE and MSI installers download the official Atlas Manager 0.6.2 from the Atlas release. Phantom verifies the download by its published SHA-256 digest before saving it and verifies it again before launch. Optimiser setup downloads the installer only. If the download fails, open **Game Mode → Phantom Manager** and select **Retry download**.
+The Windows EXE and MSI installers download the official Atlas Manager 0.6.2 from the Atlas release. Phantom verifies the download by its published SHA-256 digest before saving it and verifies it again before launch. Optimiser setup downloads the installer only. On a supported Windows edition, open **Game Mode → Phantom Manager** and select **Open setup**. If the download failed, select **Retry download** or **Download in browser** and then **Use downloaded file**. Phantom checks the same release digest for an imported file.
 
-Select **Open Phantom Manager** to launch the downloaded Atlas Manager. Phantom has no playbook picker. Atlas Manager handles compatibility, preferences, Windows security review, installation confirmation, and restart. Once installation starts, Atlas Manager can continue in the background. You can reopen it from Phantom to check the result. You may save the current wallpaper before continuing.
+On Windows 11 Home or Home Single Language, Phantom Manager shows a Windows 11 Pro upgrade message and opens Windows Activation settings. Phantom does not launch the Atlas wizard on unsupported editions. On supported editions, the official Atlas setup displays its own name and handles compatibility, Defender preferences, Windows security review, installation confirmation, and restart. Atlas may require a fresh Windows installation on a PC that is already in use. Once installation starts, Atlas Manager can continue in the background. You can reopen it from Phantom to check the result. You may save the current wallpaper before continuing.
 
 ## Revoke a licence
 
@@ -99,7 +99,7 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `PhantomOptimiser-1.4.6-win-x64.exe` and `PhantomOptimiser-1.4.6-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `PhantomOptimiser-1.4.7-win-x64.exe` and `PhantomOptimiser-1.4.7-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
 
 To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
 

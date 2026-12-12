@@ -111,7 +111,11 @@ public:
     Q_INVOKABLE QString applyPhantomWallpaper();
     Q_INVOKABLE QString saveCurrentWallpaper(const QUrl &destination);
     Q_INVOKABLE bool openWallpaperSettings();
-    Q_INVOKABLE bool openPhantomManager();
+    Q_INVOKABLE QString phantomManagerCompatibility() const;
+    Q_INVOKABLE bool openWindowsActivation();
+    Q_INVOKABLE QString openPhantomManager();
+    Q_INVOKABLE bool openPhantomManagerDownload();
+    Q_INVOKABLE QString importPhantomManager(const QUrl &file);
     Q_INVOKABLE void startPhantomManagerDownload();
     Q_INVOKABLE void setMaximumAppRemoval(const QString &package, bool enabled);
     Q_INVOKABLE void setPerformancePower(bool enabled);
@@ -126,7 +130,7 @@ public:
 
 signals:
     void managerDownloadChanged();
-    void managerDownloadFinished(bool success);
+    void managerDownloadFinished(const QString &error);
     void profileChanged();
     void metricsChanged();
     void powerChanged();

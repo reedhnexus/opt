@@ -1,0 +1,2 @@
+#pragma once
+#define PHANTOM_REVOCATION_URL "@PHANTOM_REVOCATION_URL@"

@@ -1,13 +1,14 @@
 #Requires -Version 7.4
 [CmdletBinding()]
 param(
-    [ValidateSet('issue', 'init', 'public', 'check', 'pause', 'resume', 'list', 'import')]
+    [ValidateSet('issue', 'init', 'public', 'check', 'pause', 'resume', 'list', 'import', 'revoke', 'publish')]
     [string] $Action,
     [string] $KeyPath,
     [string] $Name,
     [string] $Machine,
     [string] $LicenceId,
     [string] $LicenceText,
+    [string] $RevocationFile = $env:PVOP_REVOCATION_FILE,
     [switch] $Paused,
     [string] $Tier = 'Pro',
     [ValidateRange(0, 36500)]
@@ -114,7 +115,7 @@ try {
         $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         $registry.Records.Values | Where-Object {
             $_.name -eq $customer -and ($_.exp -eq 0 -or $_.exp -gt $now) -and
-                [bool]$_.paused -eq [bool]$Paused
+                -not $_.revoked -and [bool]$_.paused -eq [bool]$Paused
         } | Sort-Object -Property { $_.exp }, { $_.id }
         return
     }
@@ -123,10 +124,39 @@ try {
         Add-IssuedLicence $registry $claims
         return $claims.name
     }
+    if ($Action -in @('revoke', 'publish')) {
+        if (-not $RevocationFile) { throw 'Set PVOP_REVOCATION_FILE to the signed list file served by your HTTPS host.' }
+        $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RevocationFile)
+        if (-not [IO.Directory]::Exists([IO.Path]::GetDirectoryName($destination))) {
+            throw 'The revocation list folder does not exist.'
+        }
+        if ($Action -eq 'revoke') {
+            $id = ([string]$LicenceId -replace '-', '').Trim().ToLowerInvariant()
+            if ($id -notmatch '^[0-9a-f]{32}$' -or -not $registry.Records.Contains($id)) {
+                throw 'Select a licence recorded in this issuer registry.'
+            }
+            $registry.Records[$id].revoked = $true
+            Save-LicenceRegistry $registry
+        }
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $claims = [ordered]@{
+            v = 1; issued = $now; expires = $now + 86400
+            revoked = @($registry.Records.Values | Where-Object { $_.revoked } | ForEach-Object { $_.id } | Sort-Object)
+        }
+        $manifest = New-SignedToken $signer 'PVOPREVOKE1' $claims
+        if ($manifest.Length -gt 2MB) { throw 'The revocation list is too large for this client version.' }
+        try {
+            Write-AtomicLicenceFile $destination $manifest
+        } catch {
+            throw 'Could not publish the signed list. Any recorded revocation is pending publication. Retry Publish list.'
+        }
+        return $destination
+    }
     if ($Action -in @('pause', 'resume')) {
         $id = ([string]$LicenceId -replace '-', '').Trim().ToLowerInvariant()
         if ($id -notmatch '^[0-9a-f]{32}$') { throw 'Enter a valid Licence ID.' }
         $record = $registry.Records[$id]
+        if ($record.revoked) { throw "This licence has been revoked." }
         if ($record -and $record.exp -gt 0 -and $record.exp -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {
             throw 'This licence has expired.'
         }

@@ -7,6 +7,7 @@ ColumnLayout {
     required property var backend
     property bool confirmRemove: false
     readonly property bool active: backend.licensed
+    readonly property bool revoked: backend.licenseRevoked === true
     readonly property bool paused: backend.licensePaused === true
     readonly property color tone: active ? Theme.mint : Theme.amber
 
@@ -54,7 +55,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
                 Text {
-                    text: page.active ? page.backend.licenseTier + " licence active" : (page.paused ? "Licence paused" : "No active licence")
+                    text: page.active ? page.backend.licenseTier + " licence active" : (page.revoked ? "Licence revoked" : page.paused ? "Licence paused"
+                        : page.backend.licenseId ? "Licence verification needed" : "No active licence")
                     color: Theme.ink
                     font.pixelSize: 28
                     font.weight: Font.DemiBold
@@ -63,6 +65,8 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: page.active
                           ? "Optimization features are unlocked on this PC."
+                          : page.revoked ? "Your issuer revoked this licence. Enter a different key to unlock optimization."
+                          : page.backend.licenseId && !page.paused ? "Connect to the internet to verify this licence."
                           : "Monitoring is free. Power plans and Windows tools need a licence."
                     color: Theme.muted
                     font.pixelSize: 14
@@ -70,7 +74,7 @@ ColumnLayout {
                 }
                 RowLayout {
                     spacing: 8
-                    Chip { text: page.active ? "Active" : (page.paused ? "Paused" : "Locked"); tone: page.tone }
+                    Chip { text: page.active ? "Active" : (page.revoked ? "Revoked" : page.paused ? "Paused" : "Locked"); tone: page.tone }
                     Chip {
                         visible: page.active && page.backend.licenseDaysLeft >= 0
                                  && page.backend.licenseDaysLeft <= 14
@@ -85,7 +89,7 @@ ColumnLayout {
 
     // Details
     GlassPanel {
-        visible: page.active || page.paused
+        visible: !!page.backend.licenseId
         Layout.fillWidth: true
         implicitHeight: detailsColumn.implicitHeight + 36
         radius: 20
@@ -222,7 +226,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: page.active || page.paused
+        visible: !!page.backend.licenseId
         Layout.topMargin: 2
         GlassButton {
             quiet: true

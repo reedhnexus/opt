@@ -178,7 +178,7 @@ $tools.Add_Click({
     catch { $status.Text = $_.Exception.Message; return }
     $dialog = [Windows.Forms.Form]::new()
     $dialog.Text = 'Licence tools'
-    $dialog.ClientSize = [Drawing.Size]::new(610, 424)
+    $dialog.ClientSize = [Drawing.Size]::new(610, 355)
     $dialog.StartPosition = 'CenterParent'
     $dialog.Font = $form.Font
     $dialog.FormBorderStyle = 'FixedDialog'
@@ -211,17 +211,16 @@ $tools.Add_Click({
     [void]$licenceList.Columns.Add('Expires', 186)
     [void]$licenceList.Columns.Add('Licence ID', 290)
     $update = [Windows.Forms.Button]::new()
-    $update.Text = 'Pause licence'
+    $update.Text = 'Revoke licence'
     $update.SetBounds(16, 254, 145, 35)
     $update.Enabled = $false
-    $out = [Windows.Forms.TextBox]::new()
-    $out.Multiline = $true
-    $out.ReadOnly = $true
-    $out.SetBounds(16, 298, 577, 69)
+    $publish = [Windows.Forms.Button]::new()
+    $publish.Text = 'Publish list'
+    $publish.SetBounds(171, 254, 135, 35)
     $hint = [Windows.Forms.Label]::new()
-    $hint.SetBounds(16, 376, 577, 39)
+    $hint.SetBounds(16, 301, 577, 44)
     $hint.Text = 'Search by the name used when issuing the licence.'
-    $dialog.Controls.AddRange(@($label, $customer, $find, $showPaused, $import, $licenceList, $update, $out, $hint))
+    $dialog.Controls.AddRange(@($label, $customer, $find, $showPaused, $import, $licenceList, $update, $publish, $hint))
 
     $expiryLabel = ${function:Get-LicenceExpiryLabel}
     $refresh = {
@@ -248,7 +247,6 @@ $tools.Add_Click({
         $update.Enabled = $licenceList.SelectedItems.Count -eq 1
     }.GetNewClosure())
     $showPaused.Add_CheckedChanged({
-        $update.Text = if ($showPaused.Checked) { 'Resume licence' } else { 'Pause licence' }
         $licenceList.Items.Clear()
         if ($customer.Text.Trim()) { & $refresh }
     }.GetNewClosure())
@@ -258,19 +256,23 @@ $tools.Add_Click({
             & $refresh
         } catch { $hint.Text = $_.Exception.Message }
     }.GetNewClosure())
+    $publish.Add_Click({
+        try {
+            $path = & $issuerTool -Action publish -KeyPath $issuerPath
+            $hint.Text = "Signed revocation list written to $path"
+        } catch { $hint.Text = $_.Exception.Message }
+    }.GetNewClosure())
     $update.Add_Click({
         if ($licenceList.SelectedItems.Count -ne 1) { return }
         $record = $licenceList.SelectedItems[0].Tag
-        $action = if ($showPaused.Checked) { 'resume' } else { 'pause' }
-        $out.Clear()
+        $answer = [Windows.Forms.MessageBox]::Show($dialog,
+            "Revoke this licence permanently? Supported clients lock it when they receive the updated list.",
+            'Revoke licence', 'YesNo', 'Warning', 'Button2')
+        if ($answer -ne 'Yes') { return }
         try {
-            $code = & $issuerTool -Action $action -KeyPath $issuerPath -LicenceId $record.id
-            $out.Text = $code
+            $path = & $issuerTool -Action revoke -KeyPath $issuerPath -LicenceId $record.id
             & $refresh
-            try {
-                [Windows.Forms.Clipboard]::SetText($code)
-                $hint.Text = 'Code copied. The customer can paste it in Licence > Enter licence code.'
-            } catch { $hint.Text = 'Code generated. Copy it from the box above.' }
+            $hint.Text = "Licence revoked. Signed revocation list written to $path"
         } catch { $hint.Text = $_.Exception.Message }
     }.GetNewClosure())
     [void]$dialog.ShowDialog($form)

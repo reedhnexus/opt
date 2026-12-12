@@ -1,4 +1,4 @@
-# Phantom Optimiser 1.4.4
+# Phantom Optimiser 1.4.6
 
 Windows desktop optimizer built with C++ and Qt Quick. The dashboard shows live hardware usage and the current or most recent game session. It uses layered glass surfaces, pointer-driven 3D parallax and a shader accent. The white glass theme is the default. Settings remembers your theme and controls motion for theme, tab, slider and parallax transitions. The rebrand retains the original local profile and preference storage. If you generated your own issuer key, use your existing `src/license_pubkey.h` when building Phantom Optimiser so it accepts your existing licences.
 
@@ -72,13 +72,20 @@ Open **Game Mode → Phantom Playbook** to review and apply Phantom Maximum. App
 - **Use Phantom wallpaper** immediately sets the bundled 2560 × 1440 Phantom image for the signed-in desktop user.
 - **Save current wallpaper** saves one wallpaper image as a PNG. Save it to an external drive before reinstalling Windows. The export does not include slideshows, Spotlight or different images on multiple monitors.
 - **Windows Personalization** opens the system page where you can set your favorite image again.
-- **Official Atlas setup** opens the Atlas installation guide. Atlas Manager handles its own Windows compatibility checks and security choices. After installation, you can open Phantom again to set the branded wallpaper or restore your saved image through Windows Personalization.
 
-## Pause and resume a licence
+## Phantom Manager
 
-On Windows, open `tools/Licensing-Center.cmd`, choose **Licence tools**, and search by customer name. The list shows unexpired, unpaused licences recorded on this issuer’s Windows account. Select a result to pause it, or use **Show paused** to find a licence to resume. For a licence issued before 1.4.4, copy the original key or customer message and select **Import copied key**. The issuer registry records newly issued licences automatically.
+The Windows EXE and MSI installers download the official Atlas Manager 0.6.2 from the Atlas release. Phantom verifies the download by its published SHA-256 digest before saving it and verifies it again before launch. Optimiser setup downloads the installer only. If the download fails, open **Game Mode → Phantom Manager** and select **Retry download**.
 
-Send the signed update code to the customer. In 1.4.4 they paste the code in **Licence → Enter licence code**. Each offline installation applies the update after it receives the code. The original expiry date continues to run. The latest imported status takes precedence over older codes.
+Select **Open Phantom Manager** to launch the downloaded Atlas Manager. Phantom has no playbook picker. Atlas Manager handles compatibility, preferences, Windows security review, installation confirmation, and restart. Once installation starts, Atlas Manager can continue in the background. You can reopen it from Phantom to check the result. You may save the current wallpaper before continuing.
+
+## Revoke a licence
+
+1. Choose a public HTTPS file URL for the signed revocation list. Set the GitHub Actions repository variable `PHANTOM_REVOCATION_URL` to that URL before building. For a local Windows build use `-RevocationUrl` with `scripts/build-windows.ps1`.
+2. On the issuer PC, set `PVOP_REVOCATION_FILE` to the local or mounted path served at that URL. In **Licence tools**, choose **Publish list** to write the initial signed list. If your host is not connected to the output folder, upload the updated file yourself. Serve it with a cache policy of no more than five minutes. Run `tools/keygen.cmd -Action publish` regularly, for example every six hours under the same issuer account. A signed list is valid for 24 hours.
+3. In **Licence tools**, search the customer name, select the licence, and choose **Revoke licence**. For licences issued before 1.4.4, use **Import copied key** first. A revocation is permanent. If publication fails, choose **Publish list** to retry.
+
+Configured 1.4.6 clients download the signed list at launch and every five minutes while running. A listed licence is automatically disabled without an action from the customer. Clients require a current signed list for licensed features, so a disconnected PC can use its last valid list until that list expires. Older offline builds and 1.4.6 builds compiled with no URL cannot receive revocations. The public list contains only licence identifiers, and clients send no licence key or identifier when fetching it.
 
 ## Build Windows x64 installers
 
@@ -92,7 +99,7 @@ wix extension add -g WixToolset.UI.wixext/4.0.6
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -QtRoot 'C:\Qt\6.8.3\msvc2022_64'
 ```
 
-The build writes the unsigned `PhantomOptimiser-1.4.4-win-x64.exe` and `PhantomOptimiser-1.4.4-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
+The build writes the unsigned `PhantomOptimiser-1.4.6-win-x64.exe` and `PhantomOptimiser-1.4.6-win-x64.msi` to `dist`. Test UAC launch, activation, tweaks, live GPU and FPS sampling, and app removal on Windows before distributing. The installer workflow checks the exact bridge with Windows PowerShell before building. The build does not include the issuer tool or your private key. Review Qt redistribution terms before sharing bundled installers.
 
 To rebuild the optional dashboard shader after editing its source, use Qt 6.8’s shader baker.
 

@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param (
     [Parameter(Mandatory = $true)]
-    [string] $QtRoot
+    [string] $QtRoot,
+
+    [string] $RevocationUrl = $env:PHANTOM_REVOCATION_URL
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,7 +25,7 @@ function Invoke-BuildTool {
 }
 
 Invoke-BuildTool cmake @("-S", $root, "-B", $build, "-G", "Visual Studio 17 2022",
-    "-A", "x64", "-DCMAKE_PREFIX_PATH=$qt")
+    "-A", "x64", "-DCMAKE_PREFIX_PATH=$qt", "-DPHANTOM_REVOCATION_URL=$RevocationUrl")
 Invoke-BuildTool cmake @("--build", $build, "--config", "Release", "--parallel")
 Invoke-BuildTool cpack @("--config", (Join-Path $build "CPackConfig.cmake"),
     "-C", "Release", "-G", "NSIS", "-B", $dist)

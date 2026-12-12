@@ -1,15 +1,23 @@
 cmake_minimum_required(VERSION 3.30)
-project(PurvanshOptimizer VERSION 1.4.4 LANGUAGES CXX)
+project(PurvanshOptimizer VERSION 1.4.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(PHANTOM_REVOCATION_URL "" CACHE STRING "HTTPS URL serving the signed licence revocation list")
+if(PHANTOM_REVOCATION_URL AND NOT PHANTOM_REVOCATION_URL MATCHES "^https://[A-Za-z0-9./_:-]+$")
+    message(FATAL_ERROR "PHANTOM_REVOCATION_URL must be a public HTTPS file URL")
+endif()
+configure_file(src/licence-revocation-config.h.in licence-revocation-config.h @ONLY)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent)
 qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(PurvanshOptimizer WIN32
     src/main.cpp src/frame-stats.cpp src/hardware-monitor.cpp src/windows-tuning.cpp src/optimizer.cpp src/optimizer.h
-    src/license.cpp src/license.h src/license_pubkey.h src/desktop-wallpaper.cpp)
+    src/license.cpp src/license.h src/license_pubkey.h src/desktop-wallpaper.cpp
+    src/phantom-manager.cpp src/phantom-manager.h)
+target_include_directories(PurvanshOptimizer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 set_target_properties(PurvanshOptimizer PROPERTIES OUTPUT_NAME "PhantomOptimiser")
 set_source_files_properties(ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(PurvanshOptimizer
@@ -73,8 +81,21 @@ if(WIN32)
     set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
     set(CPACK_NSIS_EXECUTABLES_DIRECTORY "${CMAKE_INSTALL_BINDIR}")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico")
+    string(CONFIGURE [=[
+        DetailPrint "Downloading Phantom Manager (Atlas Manager)"
+        StrCpy $0 1
+        ExecWait '"$INSTDIR\@CMAKE_INSTALL_BINDIR@\PhantomOptimiser.exe" --prepare-phantom-manager' $0
+        StrCmp $0 "0" +2
+        DetailPrint "Phantom Manager will be available to retry from Game Mode."
+    ]=] CPACK_NSIS_EXTRA_INSTALL_COMMANDS @ONLY)
+    string(CONFIGURE [=[
+        Delete "$INSTDIR\@CMAKE_INSTALL_BINDIR@\AtlasManager.exe"
+    ]=] CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS @ONLY)
+    configure_file(scripts/phantom-manager-wix.xml.in phantom-manager-wix.xml @ONLY)
+    set(CPACK_WIX_PATCH_FILE "${CMAKE_CURRENT_BINARY_DIR}/phantom-manager-wix.xml")
     set(CPACK_WIX_VERSION 4)
     set(CPACK_WIX_UPGRADE_GUID "26197321-754E-472F-BDC0-75F12DD9AC4C")
     set(CPACK_WIX_PRODUCT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico")
+    set(CPACK_VERBATIM_VARIABLES YES)
     include(CPack)
 endif()

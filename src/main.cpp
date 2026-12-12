@@ -1,4 +1,7 @@
 #include "optimizer.h"
+#include "phantom-manager.h"
+
+#include <cstring>
 
 #include <QDir>
 #include <QFile>
@@ -26,12 +29,22 @@ void collectMessages(QtMsgType, const QMessageLogContext &, const QString &messa
 
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_WIN
+    if (argc == 2 && std::strcmp(argv[1], "--prepare-phantom-manager") == 0) {
+        QCoreApplication app(argc, argv);
+        return PhantomManager::prepare() ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--remove-phantom-manager") == 0) {
+        QCoreApplication app(argc, argv);
+        return PhantomManager::removeDownloaded() ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+#endif
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("Purvansh Gaming"));
     // Retain the existing Qt settings and licence storage paths after the rebrand.
     app.setApplicationName(QStringLiteral("Purvansh Optimizer"));
     app.setApplicationDisplayName(QStringLiteral("Phantom Optimiser"));
-    app.setApplicationVersion(QStringLiteral("1.4.4"));
+    app.setApplicationVersion(QStringLiteral("1.4.6"));
     QFont font;
     font.setFamilies({QStringLiteral("Segoe UI Variable Display"), QStringLiteral("Segoe UI"),
                       QStringLiteral("Inter"), QStringLiteral("Noto Sans")});

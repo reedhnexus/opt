@@ -51,19 +51,23 @@ function Open-LicenceRegistry($Signer) {
     }
 }
 
-function Save-LicenceRegistry($Registry) {
-    $temp = $Registry.Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+function Write-AtomicLicenceFile([string]$Path, [string]$Text) {
+    $temp = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
     try {
-        [IO.File]::WriteAllText($temp, (ConvertTo-Json -InputObject $Registry.Records -Depth 4 -Compress))
-        [IO.File]::Move($temp, $Registry.Path, $true)
+        [IO.File]::WriteAllText($temp, $Text)
+        [IO.File]::Move($temp, $Path, $true)
     } finally { [IO.File]::Delete($temp) }
+}
+
+function Save-LicenceRegistry($Registry) {
+    Write-AtomicLicenceFile $Registry.Path (ConvertTo-Json -InputObject $Registry.Records -Depth 4 -Compress)
 }
 
 function Add-IssuedLicence($Registry, $Claims) {
     if ($Registry.Records.Contains($Claims.id)) { return }
     $Registry.Records[$Claims.id] = @{
         id = $Claims.id; name = $Claims.name; tier = $Claims.tier; exp = [long]$Claims.exp
-        machine = [string]$Claims.machine; paused = $false; seq = [long]0
+        machine = [string]$Claims.machine; paused = $false; revoked = $false; seq = [long]0
     }
     Save-LicenceRegistry $Registry
 }

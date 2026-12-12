@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QCryptographicHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -70,6 +71,42 @@ QString normalizedCode(QString code)
 } // namespace
 
 namespace License {
+
+RevocationList verifyRevocations(const QByteArray &raw, qint64 now)
+{
+#ifndef Q_OS_WIN
+    Q_UNUSED(raw);
+    Q_UNUSED(now);
+    return {};
+#else
+    if (raw.size() > maxRevocationBytes)
+        return {};
+    const auto parts = raw.trimmed().split('.');
+    QByteArray payload, signature;
+    if (parts.size() != 3 || parts[0] != "PVOPREVOKE1"
+        || !decodeBase64Url(parts[1], payload) || !decodeBase64Url(parts[2], signature)
+        || !verifySignature(parts[0] + '.' + parts[1], signature))
+        return {};
+
+    const auto claims = QJsonDocument::fromJson(payload).object();
+    const auto issued = claims.value(QStringLiteral("issued")).toInteger();
+    const auto expires = claims.value(QStringLiteral("expires")).toInteger();
+    const auto ids = claims.value(QStringLiteral("revoked"));
+    if (claims.value(QStringLiteral("v")).toInt() != 1 || issued <= 0 || issued > now + 300
+        || expires <= issued || expires - issued > 86400 || !ids.isArray())
+        return {};
+
+    static const QRegularExpression idPattern(QStringLiteral("\\A[0-9a-f]{32}\\z"));
+    RevocationList result{issued, expires, {}};
+    for (const auto id : ids.toArray()) {
+        const QString value = id.toString();
+        if (!idPattern.match(value).hasMatch())
+            return {};
+        result.ids.insert(value);
+    }
+    return result;
+#endif
+}
 
 StatusUpdate verifyStatusUpdate(const QString &raw)
 {

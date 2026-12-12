@@ -1,5 +1,6 @@
 #include "optimizer.h"
 #include "license.h"
+#include "licence-revocation-config.h"
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -14,6 +15,8 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QPasswordDigestor>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -185,6 +188,14 @@ Optimizer::Optimizer(QObject *parent) : QObject(parent)
     m_timer.setInterval(1500);
     m_machineId = License::machineCode();
     m_graphicsTarget = QSettings().value(QStringLiteral("tuning/graphicsTarget")).toString();
+    if (revocationCheckRequired()) {
+        m_revocations = License::verifyRevocations(QSettings().value(QStringLiteral("license/revocations")).toByteArray(),
+                                                   QDateTime::currentSecsSinceEpoch());
+        m_revocationNetwork = new QNetworkAccessManager(this);
+        connect(&m_revocationTimer, &QTimer::timeout, this, &Optimizer::refreshRevocations);
+        m_revocationTimer.start(5 * 60 * 1000);
+        QTimer::singleShot(0, this, &Optimizer::refreshRevocations);
+    }
     loadLicense();
 }
 
@@ -498,6 +509,7 @@ void Optimizer::clearLicense(const QString &message)
 {
     m_licensed = false;
     m_licensePaused = false;
+    m_licenseRevoked = false;
     m_licenseHolder.clear();
     m_licenseTier.clear();
     m_licenseId.clear();
@@ -538,13 +550,14 @@ bool Optimizer::applyLicenseToken(const QString &token, bool persist)
 
     if (now > lastSeen)
         state.setValue(QStringLiteral("license/lastSeen"), now);
-    m_licensePaused = isLicensePaused(info.id);
-    m_licensed = !m_licensePaused;
     m_licenseHolder = info.holder;
     m_licenseTier = info.tier;
     m_licenseId = info.id;
     m_licenseExpiresAt = info.expiresAt;
-    m_licenseMessage = m_licensePaused ? QStringLiteral("This licence is paused.") : QString{};
+    m_licenseMessage.clear();
+    checkLicenseExpiry();
+    if (!m_licensed && !m_licenseRevoked && revocationCheckRequired())
+        refreshRevocations();
     emit licenseChanged();
     return m_licensed;
 }
@@ -571,12 +584,73 @@ void Optimizer::checkLicenseExpiry()
         return;
     }
     const bool paused = isLicensePaused(m_licenseId);
-    if (paused != m_licensePaused) {
+    const bool revoked = m_revocations.ids.contains(m_licenseId.toLower());
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    const bool verified = !revocationCheckRequired() || (m_revocations.issuedAt > 0
+        && m_revocations.issuedAt <= now + 300 && m_revocations.expiresAt > now);
+    const bool licensed = verified && !paused && !revoked;
+    if (m_licensed != licensed || m_licensePaused != paused || m_licenseRevoked != revoked) {
+        m_licensed = licensed;
         m_licensePaused = paused;
-        m_licensed = !paused;
-        m_licenseMessage = paused ? QStringLiteral("This licence is paused.") : QString{};
+        m_licenseRevoked = revoked;
         emit licenseChanged();
     }
+}
+
+bool Optimizer::revocationCheckRequired() const
+{
+    return windows() && !QByteArrayLiteral(PHANTOM_REVOCATION_URL).isEmpty();
+}
+
+void Optimizer::refreshRevocations()
+{
+    if (!m_revocationNetwork || m_revocationReply)
+        return;
+
+    QNetworkRequest request(QUrl(QStringLiteral(PHANTOM_REVOCATION_URL)));
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setTransferTimeout(15000);
+    request.setRawHeader("Cache-Control", "no-cache");
+    auto *reply = m_revocationNetwork->get(request);
+    m_revocationReply = reply;
+    m_revocationBytes.clear();
+    const auto collect = [this, reply] {
+        if (reply->bytesAvailable() > License::maxRevocationBytes - m_revocationBytes.size()) {
+            reply->abort();
+            return;
+        }
+        m_revocationBytes.append(reply->readAll());
+    };
+    connect(reply, &QNetworkReply::readyRead, this, collect);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, collect] {
+        if (reply->error() == QNetworkReply::NoError &&
+            reply->bytesAvailable() <= License::maxRevocationBytes - m_revocationBytes.size()) {
+            collect();
+            const auto now = QDateTime::currentSecsSinceEpoch();
+            const auto incoming = License::verifyRevocations(m_revocationBytes, now);
+            if (incoming.issuedAt >= m_revocations.issuedAt && incoming.expiresAt > now
+                && (m_revocations.ids - incoming.ids).isEmpty()) {
+                QSettings().setValue(QStringLiteral("license/revocations"), m_revocationBytes);
+                m_revocations = incoming;
+            }
+        }
+        m_revocationBytes.clear();
+        m_revocationReply = nullptr;
+        reply->deleteLater();
+        checkLicenseExpiry();
+    });
+}
+
+QString Optimizer::licenceAccessMessage() const
+{
+    if (m_licenseId.isEmpty())
+        return QStringLiteral("A licence is required to optimize.");
+    if (m_licenseRevoked)
+        return QStringLiteral("This licence has been revoked by its issuer.");
+    if (m_licensePaused)
+        return QStringLiteral("This licence is paused.");
+    return QStringLiteral("Licence saved. Connect to the internet to verify its status.");
 }
 
 bool Optimizer::requireLicense()
@@ -584,8 +658,7 @@ bool Optimizer::requireLicense()
     checkLicenseExpiry();
     if (m_licensed)
         return true;
-    setStatus(m_licensePaused ? QStringLiteral("This licence is paused.")
-                              : QStringLiteral("A licence is required to optimize. Activate one on the Licence page."));
+    setStatus(licenceAccessMessage());
     return false;
 }
 
@@ -610,7 +683,7 @@ QString Optimizer::submitLicenseCode(const QString &text)
     if (code.startsWith(QLatin1String("PVOPSTATUS1.")))
         return importLicenseStatus(code) ? QString{} : m_status;
     if (!applyLicenseToken(code, true))
-        return m_licenseMessage;
+        return m_licenseMessage.isEmpty() ? licenceAccessMessage() : m_licenseMessage;
     setStatus(QStringLiteral("Licence activated. Optimization unlocked."));
     return {};
 }

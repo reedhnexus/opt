@@ -172,9 +172,17 @@ ColumnLayout {
             }
         }
     }
-    GlassButton {
-        text: "Phantom Playbook"
-        onClicked: phantomWizard.open()
+    Flow {
+        Layout.fillWidth: true
+        spacing: 8
+        GlassButton {
+            text: "Phantom Playbook"
+            onClicked: phantomWizard.openFor(false)
+        }
+        GlassButton {
+            text: "Phantom Manager"
+            onClicked: phantomWizard.openFor(true)
+        }
     }
 
     PhantomPlaybookWizard {

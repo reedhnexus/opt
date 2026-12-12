@@ -7,8 +7,11 @@
 #include <QVariantMap>
 #include <QUrl>
 #include "hardware-monitor.h"
+#include "license.h"
 
 class QProcess;
+class QNetworkAccessManager;
+class QNetworkReply;
 
 class Optimizer final : public QObject
 {
@@ -18,6 +21,7 @@ class Optimizer final : public QObject
     Q_PROPERTY(bool authBusy READ authBusy NOTIFY profileChanged)
     Q_PROPERTY(QString authMessage READ authMessage NOTIFY profileChanged)
     Q_PROPERTY(bool windows READ windows CONSTANT)
+    Q_PROPERTY(bool managerDownloading READ managerDownloading NOTIFY managerDownloadChanged)
     Q_PROPERTY(int cpu READ cpu NOTIFY metricsChanged)
     Q_PROPERTY(int memory READ memory NOTIFY metricsChanged)
     Q_PROPERTY(int disk READ disk NOTIFY metricsChanged)
@@ -32,6 +36,7 @@ class Optimizer final : public QObject
     Q_PROPERTY(bool licensed READ licensed NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseHolder READ licenseHolder NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseTier READ licenseTier NOTIFY licenseChanged)
+    Q_PROPERTY(bool licenseRevoked READ licenseRevoked NOTIFY licenseChanged)
     Q_PROPERTY(bool licensePaused READ licensePaused NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseId READ licenseId NOTIFY licenseChanged)
     Q_PROPERTY(QString licenseExpiry READ licenseExpiry NOTIFY licenseChanged)
@@ -57,6 +62,7 @@ public:
     bool authBusy() const { return m_authBusy; }
     QString authMessage() const { return m_authMessage; }
     bool windows() const;
+    bool managerDownloading() const { return m_managerDownloading; }
     int cpu() const { return m_cpu; }
     int memory() const { return m_memory; }
     int disk() const { return m_disk; }
@@ -69,6 +75,7 @@ public:
     bool canRestore() const { return m_canRestore; }
     QString status() const { return m_status; }
     bool licensed() const { return m_licensed; }
+    bool licenseRevoked() const { return m_licenseRevoked; }
     bool licensePaused() const { return m_licensePaused; }
     QString licenseHolder() const { return m_licenseHolder; }
     QString licenseTier() const { return m_licenseTier; }
@@ -104,6 +111,8 @@ public:
     Q_INVOKABLE QString applyPhantomWallpaper();
     Q_INVOKABLE QString saveCurrentWallpaper(const QUrl &destination);
     Q_INVOKABLE bool openWallpaperSettings();
+    Q_INVOKABLE bool openPhantomManager();
+    Q_INVOKABLE void startPhantomManagerDownload();
     Q_INVOKABLE void setMaximumAppRemoval(const QString &package, bool enabled);
     Q_INVOKABLE void setPerformancePower(bool enabled);
     QVariantList maximumStoreApps() const;
@@ -116,6 +125,8 @@ public:
     QVariantList gameWindows() const { return m_gameWindows; }
 
 signals:
+    void managerDownloadChanged();
+    void managerDownloadFinished(bool success);
     void profileChanged();
     void metricsChanged();
     void powerChanged();
@@ -126,6 +137,7 @@ signals:
     void gameWindowsChanged();
 
 private:
+    bool m_managerDownloading = false;
     void runWindowsTask(const QString &operation, const QVariantMap &arguments = {});
     void finishWindowsTask(QProcess *process, bool succeeded);
     QProcess *m_windowsProcess = nullptr;
@@ -143,6 +155,15 @@ private:
     void loadLicense();
     void clearLicense(const QString &message);
     void checkLicenseExpiry();
+    void refreshRevocations();
+    bool revocationCheckRequired() const;
+    QString licenceAccessMessage() const;
+    QNetworkAccessManager *m_revocationNetwork = nullptr;
+    QNetworkReply *m_revocationReply = nullptr;
+    License::RevocationList m_revocations;
+    QByteArray m_revocationBytes;
+    QTimer m_revocationTimer;
+    bool m_licenseRevoked = false;
     void updateMetrics();
     void setStatus(const QString &text);
     QTimer m_timer;

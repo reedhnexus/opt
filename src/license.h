@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QSet>
 
 namespace License {
 
@@ -21,6 +22,15 @@ struct StatusUpdate {
     QString error;
 };
 
+constexpr qsizetype maxRevocationBytes = 2 * 1024 * 1024;
+
+struct RevocationList {
+    qint64 issuedAt = 0;
+    qint64 expiresAt = 0;
+    QSet<QString> ids;
+};
+
+RevocationList verifyRevocations(const QByteArray &token, qint64 now);
 StatusUpdate verifyStatusUpdate(const QString &token);
 
 // Stable, non-reversible code for this PC. Customers send it to you so a key can be bound to their machine.
